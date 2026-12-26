@@ -1,4 +1,4 @@
-"""perceptkit envelope validation, semantic diff, and clean state summary."""
+"""Signal envelope validation (4-state adaptation inspired by perceptkit's design), semantic diff, and clean state summary."""
 
 from __future__ import annotations
 

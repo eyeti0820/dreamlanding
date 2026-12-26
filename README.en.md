@@ -80,7 +80,8 @@ python3 test_server.py
 2. Customize names, copy, Bundle ID, and App Group ID in `ios/DreamLanding/Models/AppBranding.swift` (and update the matching identifiers in `Info.plist` / entitlements / Xcode Signing & Capabilities).
 3. Replace the placeholder PNGs in `ios/DreamLanding/Assets.xcassets` and `ios/DreamLandingWidget/Assets.xcassets` with your own artwork.
 4. Build and install to your iPhone (free personal Apple ID supports 7-day signing; paid developer account supports 1 year).
-5. In the app Settings, enter your server base URL and `bearer_token`.
+5. **No Mac?** Fork this repo and run the GitHub Actions workflow to build unsigned `.ipa` artifacts (Full & HealthKit-free Lite variants). See [`docs/INSTALL_NO_MAC.md`](./docs/INSTALL_NO_MAC.md).
+6. In the app Settings, enter your server base URL and `bearer_token`.
 
 ---
 
@@ -95,7 +96,7 @@ python3 test_server.py
 
 ## Credits & License
 
-- Core perception envelope validation and semantic diff design (`ok` / `no_data` / `denied` / `unavailable`) references [`teleport-computer/perceptkit`](https://github.com/teleport-computer/perceptkit) (Apache-2.0) for design inspiration only (no source code copied).
-- Android notification-listener concept noted in `docs/PLATFORM_DIFFERENCES_IOS_ANDROID.md` references [`sloth-express`](https://github.com/topics/sloth-express) for design inspiration only (no source code copied).
+- Core perception envelope validation and semantic diff design draws inspiration from [`teleport-computer/perceptkit`](https://github.com/teleport-computer/perceptkit) (Apache-2.0), adapting its 4-state observation concept (`observed` / `observed-zero` / `not-observed` / `unavailable`) into this project's client-permission status model (`ok` / `no_data` / `denied` / `unavailable`); design inspiration only, no source code copied.
+- Android notification-listener concept noted in `docs/PLATFORM_DIFFERENCES_IOS_ANDROID.md` references [`actions7018-lgtm/sloth-express`](https://github.com/actions7018-lgtm/sloth-express) (MPL-2.0) for design inspiration only (no source code copied).
 - All server and iOS code in this repository is standalone, created by **Mengmengstar**, and licensed under the [PolyForm Noncommercial License 1.0.0](./LICENSE) (**non-commercial use only**; attribution and license notice required when reusing or redistributing).
 - Personal avatars/chibi assets in `Assets.xcassets` have been replaced with neutral placeholder images, and screenshots in `docs/screenshots/` have location information removed.

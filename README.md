@@ -101,7 +101,8 @@ python3 test_server.py
 2. 在 `ios/DreamLanding/Models/AppBranding.swift` 中修改名字、文案、Bundle ID 与 App Group ID（并同步更新 `Info.plist` / entitlements / Xcode Signing & Capabilities）。
 3. 将 `ios/DreamLanding/Assets.xcassets` 与 `ios/DreamLandingWidget/Assets.xcassets` 中的占位图替换成你自己的头像或插画。
 4. 编译安装到 iPhone（个人免费 Apple ID 支持 7 天签名，付费开发者账号支持 1 年）。
-5. 打开 App 的「设置」，填入服务端地址与 `bearer_token`。
+5. **没有 Mac？** 可直接 Fork 本仓库后用 GitHub Actions 云端打包未签名 `.ipa`（提供完整版与移除 HealthKit 的 Lite 版），详见 [`docs/INSTALL_NO_MAC.md`](./docs/INSTALL_NO_MAC.md)。
+6. 打开 App 的「设置」，填入服务端地址与 `bearer_token`。
 
 ---
 
@@ -116,7 +117,7 @@ python3 test_server.py
 
 ## 致谢与许可
 
-- 状态信封校验、语义变化判断（`ok` / `no_data` / `denied` / `unavailable`）等核心感知设计思路参考了 [`teleport-computer/perceptkit`](https://github.com/teleport-computer/perceptkit)（Apache-2.0），仅借鉴设计规范，未复制任何源代码。
-- `docs/PLATFORM_DIFFERENCES_IOS_ANDROID.md` 中提到的 Android 通知监听思路仅参考了 [`sloth-express`](https://github.com/topics/sloth-express) 的设计灵感，未复制任何源代码。
+- 状态信封校验、语义变化判断等核心感知设计思路参考了 [`teleport-computer/perceptkit`](https://github.com/teleport-computer/perceptkit)（Apache-2.0），借鉴其四态观测设计思路（`observed` / `observed-zero` / `not-observed` / `unavailable`）并结合客户端权限场景独立设计了本项目的状态枚举（`ok` / `no_data` / `denied` / `unavailable`）；仅借鉴设计思路，未复制任何源代码。
+- `docs/PLATFORM_DIFFERENCES_IOS_ANDROID.md` 中提到的 Android 通知监听思路仅参考了 [`actions7018-lgtm/sloth-express`](https://github.com/actions7018-lgtm/sloth-express)（MPL-2.0）的设计灵感，未复制任何源代码。
 - 本仓库中所有服务端与 iOS 代码均为独立编写，创作者为 **Mengmengstar**，遵循 [PolyForm Noncommercial License 1.0.0](./LICENSE) 开源：**仅限非商业用途**，复用或二次分发须保留原作者署名与本许可声明。
 - 仓库内 `Assets.xcassets` 中的个人头像/Q版素材已替换为中性占位图，`docs/screenshots/` 中的展示截图已去除位置信息。

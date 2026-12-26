@@ -1,0 +1,156 @@
+name: Build Unsigned iOS IPA
+
+on:
+  workflow_dispatch:
+    inputs:
+      bundle_id:
+        description: "可选：自定义主 App Bundle ID（默认 com.example.dreamlanding，Widget 自动加 .widget）"
+        required: false
+        default: "com.example.dreamlanding"
+      app_group_id:
+        description: "可选：自定义 App Group ID（默认 group.com.example.dreamlanding）"
+        required: false
+        default: "group.com.example.dreamlanding"
+      app_display_name:
+        description: "可选：桌面显示名称（默认 DreamLanding）"
+        required: false
+        default: "DreamLanding"
+      build_lite:
+        description: "是否同时构建 Lite 版（移除 HealthKit 权限，方便免费签名工具安装）"
+        type: boolean
+        required: false
+        default: true
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  build:
+    name: Build ${{ matrix.variant }} IPA
+    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [full, lite]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Skip lite variant if disabled
+        id: check
+        run: |
+          if [ "${{ matrix.variant }}" = "lite" ] && [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.build_lite }}" = "false" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Show Xcode version
+        if: steps.check.outputs.skip == 'false'
+        run: xcodebuild -version
+
+      - name: Apply optional branding & entitlements variant
+        if: steps.check.outputs.skip == 'false'
+        env:
+          BUNDLE_ID: ${{ inputs.bundle_id || 'com.example.dreamlanding' }}
+          APP_GROUP_ID: ${{ inputs.app_group_id || 'group.com.example.dreamlanding' }}
+          APP_NAME: ${{ inputs.app_display_name || 'DreamLanding' }}
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, plistlib
+
+          bundle_id = os.environ["BUNDLE_ID"].strip() or "com.example.dreamlanding"
+          group_id = os.environ["APP_GROUP_ID"].strip() or "group.com.example.dreamlanding"
+          app_name = os.environ["APP_NAME"].strip() or "DreamLanding"
+          variant = os.environ["VARIANT"]
+          widget_id = f"{bundle_id}.widget"
+
+          root = pathlib.Path("ios")
+
+          # 1. Update identifiers & display name
+          replacements = [
+              (root / "DreamLanding/Models/AppBranding.swift", [
+                  ('com.example.dreamlanding.refresh', f'{bundle_id}.refresh'),
+                  ('group.com.example.dreamlanding', group_id),
+                  ('com.example.dreamlanding', bundle_id),
+                  ('static let appName = "DreamLanding"', f'static let appName = "{app_name}"'),
+              ]),
+              (root / "DreamLanding/Info.plist", [
+                  ('com.example.dreamlanding.refresh', f'{bundle_id}.refresh'),
+                  ('<string>com.example.dreamlanding</string>', f'<string>{bundle_id}</string>'),
+                  ('<string>DreamLanding</string>', f'<string>{app_name}</string>'),
+              ]),
+              (root / "DreamLandingWidget/Info.plist", [
+                  ('<string>DreamLanding</string>', f'<string>{app_name}</string>'),
+              ]),
+              (root / "DreamLanding.xcodeproj/project.pbxproj", [
+                  ('com.example.dreamlanding.widget', widget_id),
+                  ('com.example.dreamlanding', bundle_id),
+              ]),
+          ]
+          for path, pairs in replacements:
+              text = path.read_text(encoding="utf-8")
+              for old, new in pairs:
+                  text = text.replace(old, new)
+              path.write_text(text, encoding="utf-8")
+
+          # 2. Update entitlements
+          app_ent_path = root / "DreamLanding/DreamLanding.entitlements"
+          with app_ent_path.open("rb") as f:
+              app_ent = plistlib.load(f)
+          app_ent["com.apple.security.application-groups"] = [group_id]
+          if variant == "lite":
+              app_ent.pop("com.apple.developer.healthkit", None)
+          with app_ent_path.open("wb") as f:
+              plistlib.dump(app_ent, f)
+
+          widget_ent_path = root / "DreamLandingWidget/DreamLandingWidget.entitlements"
+          with widget_ent_path.open("rb") as f:
+              widget_ent = plistlib.load(f)
+          widget_ent["com.apple.security.application-groups"] = [group_id]
+          with widget_ent_path.open("wb") as f:
+              plistlib.dump(widget_ent, f)
+
+          print(f"Configured variant={variant} bundle_id={bundle_id} widget_id={widget_id} group_id={group_id} name={app_name}")
+          PY
+
+      - name: Build unsigned Release app
+        if: steps.check.outputs.skip == 'false'
+        run: |
+          xcodebuild \
+            -project ios/DreamLanding.xcodeproj \
+            -scheme DreamLanding \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            AD_HOC_CODE_SIGNING_ALLOWED=NO \
+            clean build
+
+      - name: Package unsigned IPA
+        if: steps.check.outputs.skip == 'false'
+        env:
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          APP_PATH="build/DerivedData/Build/Products/Release-iphoneos/DreamLanding.app"
+          test -d "$APP_PATH"
+          rm -rf build/ipa && mkdir -p build/ipa/Payload
+          cp -R "$APP_PATH" build/ipa/Payload/
+          IPA_NAME="DreamLanding-${VARIANT}-unsigned.ipa"
+          (cd build/ipa && zip -qr "../${IPA_NAME}" Payload)
+          ls -lh "build/${IPA_NAME}"
+          echo "IPA_NAME=${IPA_NAME}" >> "$GITHUB_ENV"
+
+      - name: Upload IPA artifact
+        if: steps.check.outputs.skip == 'false'
+        uses: actions/upload-artifact@v4
+        with:
+          name: DreamLanding-${{ matrix.variant }}-unsigned-ipa
+          path: build/${{ env.IPA_NAME }}
+          if-no-files-found: error
+          retention-days: 30
