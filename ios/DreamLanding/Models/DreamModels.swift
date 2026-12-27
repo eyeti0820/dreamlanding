@@ -111,6 +111,7 @@ struct StateSummaryResponse: Codable {
     let latestMood: MoodNote?
     let companionNote: CompanionNote?
     let summaryText: String
+    let dutyName: String?
     let weather: WeatherInfo?
     let home: HomeSummary?
     let sleepStatus: SleepStatusInfo?
@@ -128,6 +129,7 @@ struct StateSummaryResponse: Codable {
         case latestMood = "latest_mood"
         case companionNote = "companion_note"
         case summaryText = "summary_text"
+        case dutyName = "duty_name"
         case weather
         case home
         case sleepStatus = "sleep_status"

@@ -8,6 +8,10 @@ struct DreamLandingApp: App {
 
     init() {
         Self.registerBackgroundTasks()
+        // 1227 fix(audit4): 通知授权方法此前无人调用, 家园动态横幅永不弹 — 启动即请求授权
+        Task { @MainActor in
+            _ = await SignalCollector.shared.requestNotificationPermission()
+        }
     }
 
     var body: some Scene {

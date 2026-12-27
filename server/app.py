@@ -24,6 +24,24 @@ from storage import DreamStorage
 
 BASE_DIR = Path(__file__).resolve().parent
 
+DUTY_CHAR_FILE = Path("/Users/potato/Library/Application Support/GenericAgent/runtime/app/temp/wx_poll_char.txt")
+DUTY_DISPLAY_NAMES = {
+    "lishen": "黎深",
+    "qiyu": "祁煜",
+    "shenxinghui": "沈星回",
+    "xiazhou": "夏以昼",
+    "qinche": "秦彻",
+}
+
+
+def resolve_duty_name() -> str:
+    """Read today's duty key from the shared wx_poll_char.txt; fallback 'TA'."""
+    try:
+        key = DUTY_CHAR_FILE.read_text(encoding="utf-8").strip()
+    except Exception:
+        return "TA"
+    return DUTY_DISPLAY_NAMES.get(key, "TA")
+
 
 def load_config(config_path: Optional[Path] = None) -> Dict[str, Any]:
     path = config_path or (BASE_DIR / "config.json")
@@ -89,7 +107,9 @@ class DreamHandler(BaseHTTPRequestHandler):
         archive_days = int(self.ctx["config"].get("parcel_archive_days", 7))
 
         if path == "/api/state/summary":
-            self._send_json(200, build_clean_summary(storage, archive_days=archive_days, config=self.ctx["config"]))
+            summary = build_clean_summary(storage, archive_days=archive_days, config=self.ctx["config"])
+            summary["duty_name"] = resolve_duty_name()
+            self._send_json(200, summary)
         elif path == "/api/parcels":
             qs = parse_qs(parsed.query)
             status = (qs.get("status") or [None])[0]

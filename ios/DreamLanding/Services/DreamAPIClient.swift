@@ -69,6 +69,7 @@ final class DreamAPIClient {
         await MainActor.run {
             DreamConfigStore.shared.cachedSummary = summary
             LiveActivityManager.shared.sync(with: summary)
+            AppBranding.companionShortName = summary.dutyName ?? "TA"
         }
         return summary
     }

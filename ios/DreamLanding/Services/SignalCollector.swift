@@ -1,4 +1,5 @@
 import Foundation
+import Combine
 import CoreLocation
 import HealthKit
 import UIKit
@@ -44,6 +45,8 @@ final class SignalCollector: NSObject, ObservableObject {
     private let geocoder = CLGeocoder()
     private var cachedGeo: (lat: Double, lon: Double, city: String?, district: String?, poi: String?, at: Date)?
     private var stationRegions: [String: (name: String, radius: Double)] = [:]
+    private var homeFeedTimerCancellable: AnyCancellable?
+    private var homeFeedActiveObserver: NSObjectProtocol?
 
     override private init() {
         super.init()
@@ -53,6 +56,7 @@ final class SignalCollector: NSObject, ObservableObject {
         locationStatus = locationManager.authorizationStatus
         configureBackgroundLocationIfAvailable()
         UNUserNotificationCenter.current().delegate = self
+        startHomeFeedMonitor()
         UIDevice.current.isBatteryMonitoringEnabled = true
         startNetworkMonitor()
         updateFencesMonitoring(DreamConfigStore.shared.fences)
@@ -761,6 +765,41 @@ final class SignalCollector: NSObject, ObservableObject {
             try? await UNUserNotificationCenter.current().add(req)
         }
     }
+
+    // MARK: - Home Feed Monitor 触发点（新朋友圈/新评论/新故事）
+
+    /// 生产版 SignalCollector 无 start() 方法，故在唯一初始化入口 init() 调用本方法：
+    /// ① App 活跃期每 300s 轮询一次 ② didBecomeActive（回前台）立即刷新一次。
+    private func startHomeFeedMonitor() {
+        guard homeFeedTimerCancellable == nil, homeFeedActiveObserver == nil else { return }
+        homeFeedTimerCancellable = Timer.publish(every: 300, on: .main, in: .common)
+            .autoconnect()
+            .sink { [weak self] _ in
+                Task { @MainActor in
+                    try? await self?.refreshHomeFeed()
+                }
+            }
+        homeFeedActiveObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                try? await self?.refreshHomeFeed()
+            }
+        }
+    }
+
+    /// 拉取家园动态增量并发一条横幅；网络/解析异常向上抛，由触发点 `try?` 静默吞掉（fail-open）。
+    /// 1227 fix(audit3): 300s Timer 与 didBecomeActive 双触发并发时防重复拉取/双横幅
+    private var homeFeedRefreshing = false
+
+    func refreshHomeFeed() async throws {
+        guard !homeFeedRefreshing else { return }
+        homeFeedRefreshing = true
+        defer { homeFeedRefreshing = false }
+        try await HomeFeedMonitor.refresh()
+    }
 }
 
 extension Notification.Name {
@@ -785,6 +824,11 @@ extension SignalCollector: UNUserNotificationCenterDelegate {
         if link == "dreamlanding://parcels" {
             Task { @MainActor in
                 NotificationCenter.default.post(name: .dreamNavigateToTab, object: DreamTab.parcels)
+            }
+        } else if link == "home" {
+            let urlStr = AppBranding.homeFeedBaseURL
+            if let url = URL(string: urlStr) {
+                Task { @MainActor in UIApplication.shared.open(url) }
             }
         }
         completionHandler()
@@ -841,4 +885,263 @@ extension SignalCollector: CLLocationManagerDelegate {
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {}
+}
+
+// MARK: - HomeFeedMonitor（任务4：新朋友圈/新评论/新故事 → 本地横幅）
+
+/// 纯 API 消费者：只读 `{homeFeedBaseURL}/api/posts?limit=5` 与 `/api/stories?limit=3`，
+/// 用 UserDefaults 三基线做增量判定；一次 refresh 最多发一条通知。
+private struct HomeFeedMonitor {
+    static let lastSeenPostIDKey = "last_seen_post_id"
+    static let lastSeenCommentIDKey = "last_seen_comment_id"
+    static let lastStorySignatureKey = "last_story_signature"
+    private static let requestTimeout: TimeInterval = 8
+    private static let notificationDeepLink = "home"
+
+    // MARK: 响应模型（字段与 7842 实际 GET 对齐）
+
+    struct PostsResponse: Decodable {
+        let posts: [Post]
+    }
+
+    struct Post: Decodable {
+        let id: Int
+        let content: String
+        let authorName: String
+        let comments: [Comment]
+
+        enum CodingKeys: String, CodingKey {
+            case id, content, comments
+            case authorName = "author_name"
+        }
+
+        init(from decoder: Decoder) throws {
+            let box = try decoder.container(keyedBy: CodingKeys.self)
+            id = try box.decode(Int.self, forKey: .id)
+            content = try box.decodeIfPresent(String.self, forKey: .content) ?? ""
+            authorName = try box.decodeIfPresent(String.self, forKey: .authorName) ?? ""
+            comments = try box.decodeIfPresent([Comment].self, forKey: .comments) ?? []
+        }
+    }
+
+    struct Comment: Decodable {
+        let id: Int
+        let authorName: String
+
+        enum CodingKeys: String, CodingKey {
+            case id
+            case authorName = "author_name"
+        }
+
+        init(from decoder: Decoder) throws {
+            let box = try decoder.container(keyedBy: CodingKeys.self)
+            id = try box.decode(Int.self, forKey: .id)
+            authorName = try box.decodeIfPresent(String.self, forKey: .authorName) ?? ""
+        }
+    }
+
+    struct StoriesResponse: Decodable {
+        let stories: [Story]
+    }
+
+    struct Story: Decodable {
+        let id: Int
+        let title: String
+        let background: String
+        let lastChapterAt: String?
+        let bibleUpdatedAt: String?
+        let chapterCount: Int?
+
+        enum CodingKeys: String, CodingKey {
+            case id, title, background
+            case lastChapterAt = "last_chapter_at"
+            case bibleUpdatedAt = "bible_updated_at"
+            case chapterCount = "chapter_count"
+        }
+
+        init(from decoder: Decoder) throws {
+            let box = try decoder.container(keyedBy: CodingKeys.self)
+            id = try box.decode(Int.self, forKey: .id)
+            title = try box.decodeIfPresent(String.self, forKey: .title) ?? ""
+            background = try box.decodeIfPresent(String.self, forKey: .background) ?? ""
+            lastChapterAt = try box.decodeIfPresent(String.self, forKey: .lastChapterAt)
+            bibleUpdatedAt = try box.decodeIfPresent(String.self, forKey: .bibleUpdatedAt)
+            chapterCount = try box.decodeIfPresent(Int.self, forKey: .chapterCount)
+        }
+    }
+
+    // MARK: 主流程
+
+    static func refresh() async throws {
+        let defaults = UserDefaults.standard
+        let hadPostBaseline = defaults.object(forKey: lastSeenPostIDKey) != nil
+        let hadCommentBaseline = defaults.object(forKey: lastSeenCommentIDKey) != nil
+        let hadStoryBaseline = defaults.object(forKey: lastStorySignatureKey) != nil
+        let lastPostID = defaults.integer(forKey: lastSeenPostIDKey)
+        let lastCommentID = defaults.integer(forKey: lastSeenCommentIDKey)
+        let lastStorySignature = defaults.string(forKey: lastStorySignatureKey) ?? ""
+
+        // 两路均成功后才更新基线/发通知；任一抛错由调用方 try? 静默丢弃（fail-open）。
+        let posts = try await fetch(PostsResponse.self, path: "/posts?limit=5").posts
+        let stories = try await fetch(StoriesResponse.self, path: "/stories?limit=3").stories
+
+        // 1) 新朋友圈：id > last_seen_post_id；取最新一条（id 最大）。
+        let newestNewPost: Post? = hadPostBaseline
+            ? posts.filter { $0.id > lastPostID }.max { $0.id < $1.id }
+            : nil
+
+        // 2) 新评论：任一 post.comments 里 id > last_seen_comment_id；取全局最新一条。
+        var newestNewComment: (comment: Comment, post: Post)?
+        if hadCommentBaseline {
+            for post in posts {
+                for comment in post.comments where comment.id > lastCommentID {
+                    if let current = newestNewComment {
+                        if comment.id > current.comment.id {
+                            newestNewComment = (comment, post)
+                        }
+                    } else {
+                        newestNewComment = (comment, post)
+                    }
+                }
+            }
+        }
+
+        // 3) 新故事：top1（id DESC）signature 与基线比较；首次只记基线。
+        let topStory = stories.first
+        let topSignature = topStory.map { storySignature($0) }
+        let hasNewStory: Bool
+        if hadStoryBaseline, let signature = topSignature {
+            hasNewStory = signature != lastStorySignature
+        } else {
+            hasNewStory = false
+        }
+
+        // 4) 无论是否发通知，三类基线都前推到本次观测值，防重复轰炸。
+        if let maxPostID = posts.map({ $0.id }).max() {
+            if !hadPostBaseline || maxPostID > lastPostID {
+                defaults.set(maxPostID, forKey: lastSeenPostIDKey)
+            }
+        } else if !hadPostBaseline {
+            defaults.set(0, forKey: lastSeenPostIDKey)
+        }
+
+        if let maxCommentID = posts.flatMap({ $0.comments }).map({ $0.id }).max() {
+            if !hadCommentBaseline || maxCommentID > lastCommentID {
+                defaults.set(maxCommentID, forKey: lastSeenCommentIDKey)
+            }
+        } else if !hadCommentBaseline {
+            defaults.set(0, forKey: lastSeenCommentIDKey)
+        }
+
+        if let signature = topSignature {
+            if !hadStoryBaseline || signature != lastStorySignature {
+                defaults.set(signature, forKey: lastStorySignatureKey)
+            }
+        } else if !hadStoryBaseline {
+            defaults.set("", forKey: lastStorySignatureKey)
+        }
+
+        // 5) 合并为一条：优先级 新朋友圈 > 仅新评论 > 仅新故事。
+        var payload: (title: String, body: String)?
+        if let post = newestNewPost {
+            let author = sanitizedText(post.authorName)
+            let excerpt = String(sanitizedText(post.content).prefix(40))
+            payload = ("家园·新朋友圈", "\(author)：\(excerpt)…")
+        } else if let newComment = newestNewComment {
+            let commenter = sanitizedText(newComment.comment.authorName)
+            let author = sanitizedText(newComment.post.authorName)
+            payload = ("家园·新评论", "\(commenter)在\(author)的圈里评论了")
+        } else if hasNewStory, let story = topStory {
+            let title = sanitizedText(story.title)
+            payload = ("家园·故事更新", "《\(title)》有了新内容")
+        }
+
+        guard let payload else { return }
+        await postNotification(title: payload.title, body: payload.body)
+    }
+
+    // MARK: 网络
+
+    private static func fetch<T: Decodable>(_ type: T.Type, path: String) async throws -> T {
+        guard let url = URL(string: AppBranding.homeFeedAPIPrefix + path) else {
+            throw URLError(.badURL)
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        request.timeoutInterval = requestTimeout
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        let (data, response) = try await URLSession.shared.data(for: request)
+        if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+            throw URLError(.badServerResponse)
+        }
+        return try JSONDecoder().decode(type, from: data)
+    }
+
+    // MARK: 通知
+
+    private static func postNotification(title: String, body: String) async {
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.sound = .default
+        content.userInfo = ["deep_link": notificationDeepLink]
+        let request = UNNotificationRequest(
+            identifier: "homefeed-\(UUID().uuidString)",
+            content: content,
+            trigger: nil
+        )
+        try? await UNUserNotificationCenter.current().add(request)
+    }
+
+    // MARK: 故事签名
+
+    /// 基础签名 = "id:hash(background前500字)"。
+    /// 实测 /api/stories 带 last_chapter_at / bible_updated_at / chapter_count，
+    /// 有这些字段时追加到签名后（新章节/圣经更新也能判新）；三字段全缺时退化为 id:hash。
+    static func storySignature(_ story: Story) -> String {
+        let backgroundPrefix = String(story.background.prefix(500))
+        let base = "\(story.id):\(stableHash(backgroundPrefix))"
+        if story.lastChapterAt == nil && story.bibleUpdatedAt == nil && story.chapterCount == nil {
+            return base
+        }
+        let lastChapter = story.lastChapterAt ?? ""
+        let bible = story.bibleUpdatedAt ?? ""
+        let count = story.chapterCount ?? 0
+        return "\(base):\(lastChapter):\(bible):\(count)"
+    }
+
+    /// 稳定 FNV-1a 64 位哈希（不能用 Swift 随机化的 hashValue，否则每次启动都误判新故事）。
+    static func stableHash(_ text: String) -> String {
+        var hash: UInt64 = 14695981039346656037
+        for byte in text.utf8 {
+            hash ^= UInt64(byte)
+            hash = hash &* 1099511628211
+        }
+        return String(format: "%016llx", hash)
+    }
+
+    // MARK: 文案清洗
+
+    /// 去换行/竖线（含全角）与 task3 纸条契约同款泄漏清洗：URL / 绝对路径 / 长 hex / 系统内部词。
+    static func sanitizedText(_ raw: String) -> String {
+        var text = raw
+        text = text.replacingOccurrences(of: "|", with: " ")
+        text = text.replacingOccurrences(of: "｜", with: " ")
+        text = text.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+        let leakPatterns = [
+            "https?://\\S+",
+            "(?:/(?:Users|home|tmp|var|private|etc|opt|usr|Library|Applications))[^\\s，。；！？、：:;!?]*",
+            "(?<![0-9A-Fa-f])[0-9A-Fa-f]{24,}(?![0-9A-Fa-f])",
+            "(?<![A-Za-z0-9_])(?:bearer|token|authorization|api[_-]?key|api|http|https|json|launchctl|launchd|launchagent|plist|sqlite3?|chat\\.db|dream_bridge|dreamlanding|localhost|127\\.0\\.0\\.1|_dsh_work|staging/|ops/|config\\.json|state|summary|endpoint|webhook)(?![A-Za-z0-9_])"
+        ]
+        for pattern in leakPatterns {
+            text = text.replacingOccurrences(of: pattern, with: " ", options: [.regularExpression, .caseInsensitive])
+        }
+        text = text.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+        text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        text = text.replacingOccurrences(of: "|", with: "")
+        text = text.replacingOccurrences(of: "｜", with: "")
+        return text
+    }
 }
