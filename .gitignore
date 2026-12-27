@@ -38,3 +38,6 @@ _trash/
 ios/DreamLanding.xcodeproj/project.xcworkspace/
 ios/DreamLanding.xcodeproj/xcuserdata/
 *.bak_1227_*
+
+# 1227 DSH xcode 插件运行时状态
+ios/.dsh-xcode/

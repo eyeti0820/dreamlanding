@@ -39,6 +39,9 @@
 		E7817A0B036B8479E4CBEE40 /* AnimatedChibiView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 648D1E544D1F99C17F1A3B97 /* AnimatedChibiView.swift */; };
 		EF3F9A30DCB2F39172ED6F20 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 75EDAA70781BA8B8898423EB /* WidgetKit.framework */; };
 		F1FB7C02A8E168B8671E43E6 /* DreamTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5061BDB9FC7A66D3CAF575F /* DreamTheme.swift */; };
+		AA6D56D3D89807326D1F8BD3 /* MomentsService.swift in Sources */ = {isa = PBXBuildFile; fileRef = D11E18361084776203DB4929 /* MomentsService.swift */; };
+		52639B08B73B0C06203E121F /* GaiaNavigation.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3B8EC04F83653F973737F21 /* GaiaNavigation.swift */; };
+		3FDB738A4E6ABD288E22F7BA /* MomentsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CC72597A4514C982511F40D /* MomentsView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -99,6 +102,9 @@
 		EE5DCE921CA5476BE978E53F /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SettingsView.swift; path = DreamLanding/Views/SettingsView.swift; sourceTree = "<group>"; };
 		F98677E1D99771BA0B445C6F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = Info.plist; path = DreamLandingWidget/Info.plist; sourceTree = "<group>"; };
 		FD9BEF86572D7970EA31C2DD /* TodosView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = TodosView.swift; path = DreamLanding/Views/TodosView.swift; sourceTree = "<group>"; };
+		D11E18361084776203DB4929 /* MomentsService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MomentsService.swift; path = DreamLanding/Services/MomentsService.swift; sourceTree = "<group>"; };
+		B3B8EC04F83653F973737F21 /* GaiaNavigation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = GaiaNavigation.swift; path = DreamLanding/Views/GaiaNavigation.swift; sourceTree = "<group>"; };
+		5CC72597A4514C982511F40D /* MomentsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MomentsView.swift; path = DreamLanding/Views/MomentsView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -205,6 +211,7 @@
 				6F3505AE4D59CB0AF47B66E3 /* PickupCodeParser.swift */,
 				4D0D8271C6F98BFA952A1C03 /* ShiftOCRParser.swift */,
 				3D5D3B65A0D141DF0458EC9B /* SignalCollector.swift */,
+				D11E18361084776203DB4929 /* MomentsService.swift */,
 			);
 			name = Services;
 			sourceTree = "<group>";
@@ -220,6 +227,8 @@
 				E1A5E8D9A230B456D59C71FE /* ShiftsView.swift */,
 				49C1DCB5A5289314FA320FDD /* SmartHomeView.swift */,
 				FD9BEF86572D7970EA31C2DD /* TodosView.swift */,
+				B3B8EC04F83653F973737F21 /* GaiaNavigation.swift */,
+				5CC72597A4514C982511F40D /* MomentsView.swift */,
 			);
 			name = Views;
 			sourceTree = "<group>";
@@ -359,6 +368,9 @@
 				E07ED3C07AA1E46ACA242C2C /* SmartHomeView.swift in Sources */,
 				A43D2387A550064223CDE56F /* TodosView.swift in Sources */,
 				46B2669B9B1A4DE432B8159E /* WeatherView.swift in Sources */,
+				AA6D56D3D89807326D1F8BD3 /* MomentsService.swift in Sources */,
+				52639B08B73B0C06203E121F /* GaiaNavigation.swift in Sources */,
+				3FDB738A4E6ABD288E22F7BA /* MomentsView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

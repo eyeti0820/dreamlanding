@@ -4,6 +4,10 @@ enum DreamTab: String, CaseIterable, Identifiable {
     case home
     case parcels
     case settings
+    case moments
+    case stories
+    case chat
+    case meet
 
     var id: String { rawValue }
 
@@ -12,6 +16,10 @@ enum DreamTab: String, CaseIterable, Identifiable {
         case .home: return AppBranding.homeTabName
         case .parcels: return "取件码"
         case .settings: return "设置"
+        case .moments: return GaiaRoute.moments.title
+        case .stories: return GaiaRoute.stories.title
+        case .chat: return GaiaRoute.chat.title
+        case .meet: return GaiaRoute.meet.title
         }
     }
 
@@ -20,6 +28,10 @@ enum DreamTab: String, CaseIterable, Identifiable {
         case .home: return AppBranding.homeTabSubtitle
         case .parcels: return "快递取件码看板"
         case .settings: return "连接、权限与围栏"
+        case .moments: return GaiaRoute.moments.subtitle
+        case .stories: return "S2 切片实现"
+        case .chat: return "S3 切片实现"
+        case .meet: return "S4 切片实现"
         }
     }
 
@@ -28,6 +40,10 @@ enum DreamTab: String, CaseIterable, Identifiable {
         case .home: return "sparkles"
         case .parcels: return "shippingbox.fill"
         case .settings: return "slider.horizontal.3"
+        case .moments: return GaiaRoute.moments.iconName
+        case .stories: return GaiaRoute.stories.iconName
+        case .chat: return GaiaRoute.chat.iconName
+        case .meet: return GaiaRoute.meet.iconName
         }
     }
 
@@ -36,8 +52,25 @@ enum DreamTab: String, CaseIterable, Identifiable {
         case .home: return DreamTheme.bentoBlue
         case .parcels: return DreamTheme.bentoButter
         case .settings: return DreamTheme.bentoLilac
+        case .moments: return GaiaRoute.moments.accentColor
+        case .stories: return GaiaRoute.stories.accentColor
+        case .chat: return GaiaRoute.chat.accentColor
+        case .meet: return GaiaRoute.meet.accentColor
         }
     }
+
+    var gaiaRoute: GaiaRoute? {
+        switch self {
+        case .moments: return .moments
+        case .stories: return .stories
+        case .chat: return .chat
+        case .meet: return .meet
+        default: return nil
+        }
+    }
+
+    static let primaryTabs: [DreamTab] = [.home, .parcels, .settings]
+    static let gaiaTabs: [DreamTab] = [.moments, .stories, .chat, .meet]
 }
 
 struct ContentView: View {
@@ -61,6 +94,14 @@ struct ContentView: View {
                     SettingsView(onBackHome: {
                         withAnimation(.easeInOut(duration: 0.2)) { selectedTab = .home }
                     })
+                case .moments:
+                    GaiaContainerView(root: .moments)
+                case .stories:
+                    GaiaContainerView(root: .stories)
+                case .chat:
+                    GaiaContainerView(root: .chat)
+                case .meet:
+                    GaiaContainerView(root: .meet)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -168,55 +209,34 @@ struct ContentView: View {
             }
             .padding(.top, 18)
 
-            VStack(spacing: 10) {
-                ForEach(DreamTab.allCases) { tab in
-                    let isSelected = (selectedTab == tab)
-                    Button {
-                        let impact = UIImpactFeedbackGenerator(style: .soft)
-                        impact.impactOccurred()
-                        selectedTab = tab
-                        withAnimation(.spring(response: 0.3, dampingFraction: 0.88)) {
-                            isDrawerOpen = false
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 12) {
+                    VStack(spacing: 10) {
+                        ForEach(DreamTab.primaryTabs) { tab in
+                            drawerButton(tab)
                         }
-                    } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: tab.iconName)
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(DreamTheme.inkPrimary)
-                                .frame(width: 34, height: 34)
-                                .background(Color.white.opacity(isSelected ? 0.9 : 0.6))
-                                .clipShape(Circle())
-                                .overlay(Circle().stroke(DreamTheme.inkBorder, lineWidth: 1))
-
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(tab.title)
-                                    .font(.system(size: 16, weight: .bold, design: .rounded))
-                                    .foregroundStyle(DreamTheme.inkPrimary)
-                                Text(tab.subtitle)
-                                    .font(.caption2)
-                                    .foregroundStyle(DreamTheme.inkSecondary)
-                            }
-                            Spacer()
-                            if isSelected {
-                                Circle()
-                                    .fill(DreamTheme.inkPrimary)
-                                    .frame(width: 6, height: 6)
-                            }
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 12)
-                        .background(isSelected ? tab.accentColor : Color.white.opacity(0.55))
-                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                .stroke(isSelected ? DreamTheme.inkPrimary.opacity(0.35) : DreamTheme.inkBorder, lineWidth: isSelected ? 1.2 : 1)
-                        )
                     }
-                    .buttonStyle(.plain)
+
+                    HStack(spacing: 5) {
+                        Image(systemName: "house.and.flag.fill")
+                            .font(.system(size: 10, weight: .bold))
+                        Text("家园")
+                            .font(.system(size: 12, weight: .bold, design: .rounded))
+                    }
+                    .foregroundStyle(DreamTheme.inkSecondary)
+                    .padding(.top, 4)
+                    .padding(.leading, 4)
+
+                    VStack(spacing: 10) {
+                        ForEach(DreamTab.gaiaTabs) { tab in
+                            drawerButton(tab)
+                        }
+                    }
                 }
+                .padding(.bottom, 8)
             }
 
-            Spacer()
+            Spacer(minLength: 0)
 
             HStack(spacing: 6) {
                 Image(systemName: "moon.stars")
@@ -243,5 +263,51 @@ struct ContentView: View {
                 .ignoresSafeArea()
         }
         .shadow(color: Color.black.opacity(0.14), radius: 18, x: 6, y: 0)
+    }
+
+    private func drawerButton(_ tab: DreamTab) -> some View {
+        let isSelected = (selectedTab == tab)
+        return Button {
+            let impact = UIImpactFeedbackGenerator(style: .soft)
+            impact.impactOccurred()
+            selectedTab = tab
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.88)) {
+                isDrawerOpen = false
+            }
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: tab.iconName)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(DreamTheme.inkPrimary)
+                    .frame(width: 34, height: 34)
+                    .background(Color.white.opacity(isSelected ? 0.9 : 0.6))
+                    .clipShape(Circle())
+                    .overlay(Circle().stroke(DreamTheme.inkBorder, lineWidth: 1))
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(tab.title)
+                        .font(.system(size: 16, weight: .bold, design: .rounded))
+                        .foregroundStyle(DreamTheme.inkPrimary)
+                    Text(tab.subtitle)
+                        .font(.caption2)
+                        .foregroundStyle(DreamTheme.inkSecondary)
+                }
+                Spacer()
+                if isSelected {
+                    Circle()
+                        .fill(DreamTheme.inkPrimary)
+                        .frame(width: 6, height: 6)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 12)
+            .background(isSelected ? tab.accentColor : Color.white.opacity(0.55))
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .stroke(isSelected ? DreamTheme.inkPrimary.opacity(0.35) : DreamTheme.inkBorder, lineWidth: isSelected ? 1.2 : 1)
+            )
+        }
+        .buttonStyle(.plain)
     }
 }

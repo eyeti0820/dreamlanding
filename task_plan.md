@@ -1,0 +1,78 @@
+# Task Plan: DreamLanding App 收编家园四页(朋友圈/故事/聊天/见面)
+
+> 2026-12-27 创建,同日主人拍板定稿(A1-A6 落定)。执行=DSH(DeepSeek harness)+dsh-xcode 插件;每片完成调**子 agent 独立审计**;回写本三件套。
+> 需求源:HANDOFF_native_home_pages.md(不入 git)+ 主人会话拍板。本三件套**入 git**。
+
+## Goal
+把家园「朋友圈/我们的故事」与「chat 聊天/见面」做进 DreamLanding iOS App(SwiftUI 原生),**对齐现有已上线功能、后端零改动**,与云端同一套库双向异步同步(微信/飞书式),消息提醒 App 直接收。
+
+## Current Phase
+**S1 导航骨架+朋友圈 已完成(独立审计 PASS,待主人真机验收);下一片 S2 我们的故事**
+
+## 主人拍板定稿(2026-12-27)
+- A1 架构:**全原生 SwiftUI**
+- A2 通知:参照现有 HomeFeedMonitor 本地通知体系集成 chat 未读(评估=可行不难,见 findings §5);**不开发 APNs**;保底=打开 App 聊天页见红角标
+- A3 朋友圈:发帖(用户发文字)+评论+点赞全要;**发图=角色值班生图发圈(后端已有),App 仅同步展示**;用户无需发图
+- A4 故事:微信读书风=书架+目录+阅读进度记忆,三者全要
+- A5 入口:**设置页一组入口卡+现有左下角菜单(侧边抽屉)切换**;不加首页卡、不加底部 tab
+- A6 widget/LiveActivity:本期不做
+
+## 关键需求边界(主人约束,不可违背)
+1. **不重新开发任何后端功能**——功能全部在家园/chat 已完成上线,App 端对齐即可
+2. 「可发语音」=角色 TTS 语音(kind='voice' m4a),App **播放**即可,不是用户录音
+3. 「朋友圈可发图」=角色生图发圈,App 同步展示九宫格
+4. App 不做重;同一套云端库,App/网页双端同步
+5. 聊天底图可换(后端 /api/config/bg 已有)
+6. 见面 UI 重设计:苹果立体阴影磨玻璃卡片+奶油马卡龙点缀,参考 DreamLanding 卡片风,**系统字体**(弃霞鹜文楷);现版手帐风色彩过重
+
+## Phases / 切片
+
+### S1: 导航骨架+朋友圈 【done】
+- 设置页加「家园」入口卡组(朋友圈/故事/聊天/见面 4 入口,含未读角标位)
+- 侧边抽屉(左下角菜单)加 4 页切换项;路由占位页
+- 朋友圈页纯仿微信(照抄家园 web/moments 样式):feed 列表(头像/昵称/文字/图九宫格/时间/点赞数评论数)、发帖(文字)、评论列表+发评论、点赞/取消、下拉刷新+分页(before_id 游标)
+- API:GET/POST /api/posts、POST /posts/{id}/comments、POST|DELETE /posts/{id}/likes;图片 URL=homeFeedBaseURL+images_json 路径
+- **Status:** done (2026-12-27;DSH 执行完毕;新增 MomentsService.swift/MomentsView.swift/GaiaNavigation.swift,改 ContentView/SettingsView/pbxproj;generic iOS 编译成功 + 真 API 只读解码/分页探针通过 + 子 agent 独立审计 PASS;真机验收待主人)
+
+### S2: 我们的故事(仿微信读书) 【pending】
+- 书架(封面/标题/最新章时间)、目录(chapter_count)、正文阅读页、**阅读进度记忆**(App 本地存 sid:cid,下次接着读)
+- API:GET /api/stories、GET /api/stories/{sid}、GET /api/stories/{sid}/chapters/{cid}
+- **Status:** pending
+
+### S3: chat 聊天(仿微信) 【pending】
+- 角色列表(头像/名字/preview/**未读红角标**=last_seq−本地已读seq,数据 /api/chars)
+- 消息流:文本/图片/语音条(kind=voice m4a 播放)/打字指示(typing);GET /api/history?char&limit&mode + /api/poll 增量
+- 发消息 POST /api/msg{char_id,text,image_seqs};发图 /api/upload multipart(file+char_id)→seq
+- 换底图:GET /api/config(bg_all)+POST /api/config/bg(mode color/image),相册选图上传
+- **Status:** pending
+
+### S4: 见面(重设计) 【pending】
+- 苹果磨玻璃卡片+奶油马卡龙点缀+系统字体,功能对齐现有 meet 模式
+- POST /api/mode{char_id,mode:'meet',scene,note};见面消息流 mode=meet(/api/history mode 过滤);场景切换 UI
+- **Status:** pending
+
+### S5: 同步+通知集成 【pending】
+- 打开 App 秒同步(scenePhase active 立即拉);前台快轮询(参照网页 2.5s/15s 分级)
+- HomeFeedMonitor 扩展:/api/chars last_seq 对比本地已读→未达发本地通知(锁屏可见,复用现有 UNUserNotificationCenter+deep_link 体系)
+- 通知点击 deep_link→App 内对应页(不再开 Safari)
+- 与现有 300s posts/stories 轮询统一编排,避免双轮询
+- **Status:** pending
+
+### S6: 总审计+真机验收 【pending】
+- 每片:DSH 产出→**DSH 调子 agent 独立审计**(对照验收标准)→回写三件套
+- 编译验证:xcodebuild CODE_SIGNING_ALLOWED=NO(见 findings §1)
+- 主人真机 Xcode ⌘R 验收
+- **Status:** pending
+
+## DSH 执行规范(来自 dsh_xcode_sop)
+- 插件:~/.dsh/profiles/{web,headless}/node_modules/@zseven-w/dsh-xcode/(已 patch 两处,⚠npm reinstall 会抹 patch)
+- 前置:**Xcode 开着 DreamLanding 工程**;插件桥已信任零弹窗
+- 工具入参叫 workspaceDir(非 cwd);插件桥要 tabIdentifier;diagnostics 用工作区相对路径(`DreamLanding/X.swift`)
+- ⚠ DSH 勿与 GLM 并发;杀进程精确 PID
+- 每片任务书须含:验收标准+三件套路径(执行完回写 progress.md)
+
+## Key Constraints(防踩坑)
+- 不动 `ios/` 下 `*.bak_*` 备份
+- App Group=group.com.example.dreamlanding;bundle com.potato.dl2027(+widget);team 5D739X756Z Automatic
+- 家园 server+chatapp 无鉴权(tailscale);App 自有服务 8795/8796 要 Bearer(DreamConfigStore)
+- 后端零改动红线:任何「后端缺端点→补一个」的想法都违反拍板,发现缺口先报主人

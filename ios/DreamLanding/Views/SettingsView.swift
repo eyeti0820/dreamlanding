@@ -90,6 +90,35 @@ struct SettingsView: View {
                             .listRowBackground(Color.clear)
                     }
 
+                    // ==================== 家园入口卡组(S1: 朋友圈 + 占位页) ====================
+                    Section {
+                        LazyVGrid(
+                            columns: [
+                                GridItem(.flexible(), spacing: 12),
+                                GridItem(.flexible(), spacing: 12)
+                            ],
+                            spacing: 12
+                        ) {
+                            ForEach(GaiaRoute.allCases) { route in
+                                NavigationLink(value: route) {
+                                    GaiaEntryCard(route: route)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.vertical, 4)
+                        .listRowInsets(EdgeInsets(top: 4, leading: 12, bottom: 4, trailing: 12))
+                        .listRowBackground(Color.clear)
+                    } header: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "house.and.flag.fill")
+                            Text("家园")
+                        }
+                        .font(.system(size: 13, weight: .bold, design: .rounded))
+                        .foregroundStyle(DreamTheme.inkSecondary)
+                        .textCase(nil)
+                    }
+
                     Section("感知权限与状态") {
                         HStack {
                             Text("当前所在位置标签")
@@ -358,6 +387,9 @@ struct SettingsView: View {
             }
             .background(DreamTheme.paperBackground.ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(for: GaiaRoute.self) { route in
+                GaiaDestinationView(route: route)
+            }
             .task {
                 await loadStations()
                 await loadSmsStatus()
