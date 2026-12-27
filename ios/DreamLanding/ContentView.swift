@@ -29,7 +29,7 @@ enum DreamTab: String, CaseIterable, Identifiable {
         case .parcels: return "快递取件码看板"
         case .settings: return "连接、权限与围栏"
         case .moments: return GaiaRoute.moments.subtitle
-        case .stories: return "S2 切片实现"
+        case .stories: return GaiaRoute.stories.subtitle
         case .chat: return "S3 切片实现"
         case .meet: return "S4 切片实现"
         }

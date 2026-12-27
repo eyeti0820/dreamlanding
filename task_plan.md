@@ -7,7 +7,7 @@
 把家园「朋友圈/我们的故事」与「chat 聊天/见面」做进 DreamLanding iOS App(SwiftUI 原生),**对齐现有已上线功能、后端零改动**,与云端同一套库双向异步同步(微信/飞书式),消息提醒 App 直接收。
 
 ## Current Phase
-**S1 导航骨架+朋友圈 已完成(独立审计 PASS,待主人真机验收);下一片 S2 我们的故事**
+**S1 导航骨架+朋友圈 + S2 故事书架+阅读器 已完成(独立审计 PASS,待主人真机验收);下一片 S3 chat 聊天**
 
 ## 主人拍板定稿(2026-12-27)
 - A1 架构:**全原生 SwiftUI**
@@ -34,10 +34,10 @@
 - API:GET/POST /api/posts、POST /posts/{id}/comments、POST|DELETE /posts/{id}/likes;图片 URL=homeFeedBaseURL+images_json 路径
 - **Status:** done (2026-12-27;DSH 执行完毕;新增 MomentsService.swift/MomentsView.swift/GaiaNavigation.swift,改 ContentView/SettingsView/pbxproj;generic iOS 编译成功 + 真 API 只读解码/分页探针通过 + 子 agent 独立审计 PASS;真机验收待主人)
 
-### S2: 我们的故事(仿微信读书) 【pending】
-- 书架(封面/标题/最新章时间)、目录(chapter_count)、正文阅读页、**阅读进度记忆**(App 本地存 sid:cid,下次接着读)
-- API:GET /api/stories、GET /api/stories/{sid}、GET /api/stories/{sid}/chapters/{cid}
-- **Status:** pending
+### S2: 我们的故事(仿微信读书) 【done】
+- 书架(程序化封面:书名首字+稳定 hash 渐变色;标题/章节数/最近更新相对时间;2-3 列自适应)、目录(只列 kind=='chapter',过滤 master_note 纸条与 master_seg;标题+字数+作者角色名+上次读到标记)、正文阅读页(分段排版/字号三档/行距/深浅色纸色,底部上一章/下一章)、**阅读进度记忆**(UserDefaults 键 dl_story_progress `{sid:{cid,idx,title,updated_at}}`;点书有进度直接续读,无进度进目录;卡片/阅读器均有「目录」入口)
+- API(仅 GET):GET /api/stories(兼容 `{count,stories}` 信封与数组)、GET /api/stories/{sid}、GET /api/stories/{sid}/chapters/{cid}
+- **Status:** done (2026-12-27;DSH 执行完毕;新增 StoryService.swift/StoryView.swift,改 GaiaNavigation/ContentView/pbxproj;generic iOS Simulator 编译成功(0 新增警告)+ 真 API 只读探针全 PASS + 子 agent 独立审计 PASS + 审计后低危修复复核 PASS;真机验收待主人)
 
 ### S3: chat 聊天(仿微信) 【pending】
 - 角色列表(头像/名字/preview/**未读红角标**=last_seq−本地已读seq,数据 /api/chars)

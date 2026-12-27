@@ -17,11 +17,11 @@
 ## 5-Question Reboot Check
 | Question | Answer |
 |----------|--------|
-| Where am I? | S1 导航骨架+朋友圈已执行完成(编译通过+独立审计 PASS+三件套已回写),待主人真机验收 |
-| Where am I going? | 主人真机验收 S1 → S2 我们的故事 → S3 chat → S4 见面 → S5 同步通知 → S6 总审计验收 |
+| Where am I? | S2 故事书架+阅读器已执行完成(编译通过+独立审计 PASS+审计后修复复核 PASS+三件套已回写),待主人真机验收 |
+| Where am I going? | 主人真机验收 S2 → S3 chat → S4 见面 → S5 同步通知 → S6 总审计验收 |
 | What's the goal? | 家园四页进 App,云端同套后端双向异步同步,提醒 App 直接收 |
-| What have I learned? | 见 findings.md;S1 补充:live moments API 可用、/api/actors master=6、images_json 为 JSON 字符串、DSH 沙箱构建需 derivedDataPath+disable-sandbox |
-| What have I done? | 见上方 Session 1/2 记录(S1 新增 GaiaRoute/MomentsView/MomentsService,设置页卡组+抽屉 4 项,pbxproj 纳入,编译成功) |
+| What have I learned? | 见 findings.md;S1 补充:live moments API 可用、/api/actors master=6、images_json 为 JSON 字符串、DSH 沙箱构建需 derivedDataPath+disable-sandbox;S2 补充:/api/stories 实际返回 `{count,stories}` 信封、`chapter_count` 含 master_note 而 `chapter_by_chars` 只统计正文、章节 content 为真实换行、story 19=32 正文+6 纸条 |
+| What have I done? | 见上方 Session 1/2/3 记录(S1 新增 GaiaRoute/MomentsView/MomentsService;S2 新增 StoryService/StoryView 并把 stories 路由接真页;编译+只读探针+独立审计 PASS) |
 
 ## 2026-12-27(深夜)Session 1 续:主人拍板定稿
 - A1-A6 全落定(见 task_plan「主人拍板定稿」)
@@ -70,3 +70,54 @@
   - `ios/gen_pbxproj.py` 已落后当前工程(缺 WeatherView/AppBranding 分组等),勿直接重跑;以后重建 pbxproj 需先同步历史差异并补入 3 个新文件
   - `ios/.dsh-xcode/` 为 dsh-xcode 插件未跟踪产物,统一提交时建议忽略;本次**未 git commit**
   - 既有 warning(PickupCodeParser/ShiftOCRParser/SignalCollector/SettingsView Map 弃用)未新增、未处理
+
+## 2026-12-27(深夜)Session 3:S2 故事书架+阅读器 执行完成(DSH)
+- 执行人:DSH(DeepSeek harness);任务书:S2_TASK.md;独立审计:子 agent 只读审计 **PASS**(clean derivedData 全量复验 BUILD SUCCEEDED + 真实 API 只读探针,无必须修复问题);审计后按低危观察修复 5 处并复核 **PASS**
+- 后端零改动:仅只读参考 GA家园系统/server/app/routers/stories.py 与 web/stories.*;App 仅对 `/api/stories`、`/api/stories/{sid}`、`/api/stories/{sid}/chapters/{cid}` 发 **GET**;未改 GA家园系统、未碰 ios/**/*.bak_*
+- 产出:
+  - **A 数据层** `Services/StoryService.swift`:
+    - 模型 `StoryBook`(兼容列表 `{count, stories}` 信封与纯数组;`enabled` 兼容 Bool/Int;`chapterList` 仅过滤 `kind=='chapter'` 并按 idx→id 排序;`displayChapterCount` 优先 `chapter_by_chars`,不把 master_note 计入书架章节数)、`StoryChapterSummary`(不含正文,只有 chars)、`StoryChapterFull`(content)
+    - `StoryService`:只读 GET 三端点;基址 `AppBranding.homeFeedBaseURL` + `/api` 前缀、无鉴权头、缓存策略/超时/错误映射照抄 MomentsService 模式;错误静默交 UI 占位
+    - `StoryProgressStore` + `StoryProgress`:本地 UserDefaults 键 **`dl_story_progress`**,JSON 结构 `{sid: {cid, idx, title, updated_at}}`;记录/读取/持久化
+    - `StoryCast`(5 角色中文名映射,同 web/stories.js)、`StoryFormat`(段落切分/兼容字面量 `\n`/字数千分位/章节号)、`StoryTime`(相对更新时间/短日期/服务端时间解析)
+  - **B 书架** `Views/StoryView.swift` `StoryShelfView`:微信读书风
+    - 2-3 列自适应网格(`adaptive(minimum: 104, maximum: 140)`);程序化封面:书名首字 + DJB2 稳定 hash 派生色相双色渐变(书脊/光斑装饰,浅深色两套亮度),不依赖 Swift 随机 hashValue
+    - 卡片:封面(进度条)、书名、`chapters 章 · 相对更新时间`(刚刚/N分钟前/N小时前/昨天/N天前/M月D日,无更新显示未开笔)、连载中/已停更、读到第N章、独立「目录」按钮;下拉刷新 + 顶栏刷新按钮
+    - 状态:初始/刷新加载占位(hasLoadedOnce 防首帧空态闪现)、加载失败占位+重试、空书架占位+刷新;全程无 alert/弹窗
+  - **C 目录** `StoryDirectoryView`:头卡(封面/书名/执笔角色/章节数/更新时间/连载状态)+「继续阅读·第N章」/「开始阅读·第1章」CTA;目录只显示 kind=='chapter'(实测过滤 story 19 的 6 条 master_note,master_seg 同样过滤),行含章节号徽标/标题/角色彩色 chip/字数/「上次读到」高亮;进入自动滚到上次读到章节(ScrollViewReader);详情缓存 `detailCache` 返回秒开;下拉刷新;加载/失败重试/空章节占位
+  - **D 阅读器** `StoryReaderHostView` + `StoryReaderView`:点书有进度直接续读(优先用目录缓存,无缓存按需拉详情;已读章节被删时按 cid→idx 就近兜底;空目录/失败均有占位+重试)
+    - 正文按段排版:中文段首双全角空格缩进、字号 16/18/21 三档(顶栏 `Aa` 切换,AppStorage `dl_story_font_step`)、行距随档位、暖米黄(浅)/暖墨黑(深)动态纸色与文字色、`textSelection(.enabled)`;章节头(第N章/标题/作者彩色 chip/字数/日期)+「— 本章完 —」;空正文占位
+    - 底部固定工具条「上一章 / i/N / 下一章」首尾按钮禁用;顶栏「目录」按钮直达目录;章节内容按 id 缓存;加载占位/失败+重试;await 后双重校验(Task 未取消 + 仍停留同一章)防切换竞态;切换章节先清旧正文防闪现
+    - 进度在 onAppear / 切章(goTo/onChange) / 返回 / onDisappear 写入 UserDefaults;重进直接跳回上次章节
+  - **E 路由/工程**:`GaiaNavigation.swift` stories 路由从占位页换成 `StoryShelfView()`(设置页 push,showsBack=true)与 `StoryShelfView(showsBack: false)`(抽屉 root),并移除 stories 的 "S2 切片实现" 标签/占位文案;`ContentView.swift` DreamTab.stories 副标题改用 `GaiaRoute.stories.subtitle`;**`project.pbxproj` 手工注册** StoryService.swift / StoryView.swift(fileRef/buildFile/group/Sources phase),未跑已落后的 gen_pbxproj.py
+- 验证:
+  - **编译**:任务书命令 `xcodebuild -project DreamLanding.xcodeproj -scheme DreamLanding -destination 'generic/platform=iOS Simulator' build -derivedDataPath /tmp/dl_dd_s2 OTHER_SWIFT_FLAGS='$(inherited) -disable-sandbox'` → `** BUILD SUCCEEDED **`;新增 2 文件 0 warning;既有 warning(PickupCodeParser/ShiftOCRParser/SignalCollector/SettingsView Map 弃用)未新增、未处理;审计 clean 构建(/tmp/dl_dd_s2_audit)与复核 clean 构建(/tmp/dl_dd_s2_audit_recheck)均成功且新增文件 0 warning
+  - **只读探针**(swiftc 编译仓库 StoryService.swift + AppBranding.swift + /tmp 探针,`-module-cache-path /tmp/mc`,仅 GET):
+    - `/api/stories` → 4 部:20 相亲相爱一家人 30/30、19 卡牌世界 chapter_count=38/chapter_by_chars=32、13 王朝 36/36(enabled=0)、12 校园 65/65(enabled=0);`enabled` 数字 1/0 解码正确
+    - `/api/stories/19` → 原始 chapters 38 条(32 chapter + 6 master_note),App `chapterList` 过滤后 32 条、全为 kind=='chapter'、idx 1..32 升序;`/api/stories/20` → 30 章
+    - `/api/stories/20/chapters/252` → content 1507 字与列表 chars 一致、16 段、真实换行;相对时间 20/19→"1小时前"、13/12→"11月16日"、2分钟前/昨天/未开笔;字数格式 "1,507 字";角色映射 qinche→秦彻;404 正确抛 httpStatus
+    - 进度存储回环:写入 `dl_story_progress` JSON `{"20":{"title":"深海里的补偿余温","updated_at":...,"cid":260,"idx":5}}`,独立 UserDefaults suite 重载成功
+  - **独立审计**:子 agent 只读审计 PASS(书架/目录/阅读器/只读后端/clean 构建/API 探针/仓库卫生逐项核对,无必须修复);审计后修复低危 1(旧任务回写竞态)、2(首帧空态闪现)、3(空章副标题文案)、4(续读带入目录缓存)、7(删除死状态),复核子 agent **复核 PASS** + clean 构建通过
+  - **未做运行时 UI 与真机实测**:当前环境无可用模拟器(`ios_sim_devices` devices=0;真机仅配对未安装),真机视觉/交互验收由主人 Xcode ⌘R 验收
+- **验收自检(S2_TASK §3)**:
+  - [x] 书架列出云端全部书(书名/章节数/最近更新)
+  - [x] 点书→目录(只有正文章节;卡片另有「目录」按钮,有进度点书直接续读)
+  - [x] 点章→全文阅读,可切换上/下章
+  - [x] 进度记忆:退出重进,跳回上次阅读章节(本地 UserDefaults `dl_story_progress`)
+  - [x] 空态/加载失败降级(书架/目录/阅读器/章节各层占位+重试,无 alert 弹窗)
+  - [x] 编译零新增警告(StoryService/StoryView 0 warning)
+  - [x] 只读后端(StoryService 唯一 httpMethod=GET,无写端点,GA 仓库零改动)
+- **文件清单**:
+  - 新增 `ios/DreamLanding/Services/StoryService.swift`
+  - 新增 `ios/DreamLanding/Views/StoryView.swift`
+  - 修改 `ios/DreamLanding/Views/GaiaNavigation.swift`(stories 占位页→StoryShelfView;清除 S2 占位标签/文案)
+  - 修改 `ios/DreamLanding/ContentView.swift`(DreamTab.stories 副标题)
+  - 修改 `ios/DreamLanding.xcodeproj/project.pbxproj`(手工注册 2 个新文件,仅 app target,8 行)
+- **遗留问题/说明**:
+  - 真机视觉/交互验收待主人 Xcode ⌘R;无模拟器环境未做运行时 UI 实测
+  - 点书封面行为:有进度→直接进阅读器续读(带目录缓存);无进度→目录;卡片右下「目录」按钮与阅读器顶栏「目录」按钮始终可达目录
+  - 进度为章节级(记 cid/idx/title/updated_at),不含章内滚动位置;重进章节从顶部开始;`updated_at` 仅在换章/首次记录时刷新
+  - 目录按任务书严格只显示 kind=='chapter':master_note 主人纸条与 master_seg 均不展示;若以后要展示主人插入正文需另开需求
+  - 阅读器仅字号三档/行距/上一下一章/自动进度,无分页、书签、笔记、自定义字体
+  - 审计提示的既有非阻断点:若目录缓存过期且已读章节被后端删除,续读会停在单章加载失败直到进目录刷新(章节被删且无缓存时 resolveStartIndex 可按 idx 兜底)
+  - 根目录 `S2_TASK.md` 与 `.dsh-xcode/`(插件产物)为未跟踪文件,统一提交时勿纳入;本次**未 git commit**,HEAD 仍 `9e83dd3`
