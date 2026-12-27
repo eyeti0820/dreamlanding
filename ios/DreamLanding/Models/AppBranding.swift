@@ -11,7 +11,7 @@ enum AppBranding {
 
     // MARK: - Home Feed (家园动态横幅通知)
     /// 家园 PWA 入口（点击通知跳转），同时作为 API 基址来源。
-    static let homeFeedBaseURL = "http://macbook-pro.tailbcb960.ts.net:7842"
+    static let homeFeedBaseURL = "https://macbook-pro.tailbcb960.ts.net"
     /// App 内拉取动态走同一域名（手机侧 127.0.0.1 不可达），由 baseURL 派生。
     static let homeFeedAPIPrefix = "\(homeFeedBaseURL)/api"
 
