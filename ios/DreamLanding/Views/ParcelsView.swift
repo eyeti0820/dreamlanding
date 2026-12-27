@@ -23,6 +23,10 @@ struct ParcelsView: View {
     @State private var statusMsg: String?
     @State private var isBusy = false
 
+    private var chibiParcelAsset: String {
+        DreamTheme.dutyChibiAssetName(dutyName: config.cachedSummary?.dutyName, pose: "parcel")
+    }
+
     private var pendingCount: Int {
         items.filter { $0.status == "pending" }.count
     }
@@ -68,9 +72,7 @@ struct ParcelsView: View {
 
                     if groupedPending.isEmpty {
                         VStack(spacing: 10) {
-                            Image("chibi_parcel")
-                                .resizable()
-                                .scaledToFit()
+                            AnimatedChibiView(name: chibiParcelAsset)
                                 .frame(height: 150)
                                 .shadow(color: Color.black.opacity(0.08), radius: 8, y: 4)
                             Text(showPicked ? "暂无快递记录" : AppBranding.emptyParcelsText)
@@ -252,9 +254,7 @@ struct ParcelsView: View {
                     .foregroundStyle(DreamTheme.bentoInkText.opacity(0.78))
             }
             Spacer()
-            Image("chibi_parcel")
-                .resizable()
-                .scaledToFit()
+            AnimatedChibiView(name: chibiParcelAsset)
                 .frame(width: 96, height: 124)
                 .shadow(color: Color.black.opacity(0.08), radius: 6, y: 3)
         }

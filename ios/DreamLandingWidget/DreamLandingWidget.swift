@@ -5,6 +5,7 @@ import SwiftUI
 struct DreamWidgetEntry: TimelineEntry {
     let date: Date
     let pose: String
+    let dutyName: String?
     let pendingCount: Int
     let pendingTodosCount: Int
     let companionNote: String
@@ -29,6 +30,7 @@ struct DreamWidgetProvider: TimelineProvider {
         DreamWidgetEntry(
             date: Date(),
             pose: "waiting",
+            dutyName: nil,
             pendingCount: 0,
             pendingTodosCount: 0,
             companionNote: AppBranding.fallbackWidgetNote,
@@ -126,6 +128,7 @@ struct DreamWidgetProvider: TimelineProvider {
         return DreamWidgetEntry(
             date: Date(),
             pose: s.chibiPose,
+            dutyName: s.dutyName,
             pendingCount: s.pendingParcelsCount,
             pendingTodosCount: s.pendingTodosCount ?? 0,
             companionNote: s.companionNote?.message ?? AppBranding.fallbackDetailNote,
@@ -272,13 +275,24 @@ struct DreamWidgetView: View {
     }
 
     private var chibiImageName: String {
+        let state: String
         switch entry.pose {
-        case "parcel_wait", "parcel": return "chibi_parcel"
-        case "nap", "low_battery", "late_candle": return "chibi_nap"
-        case "busy", "on_the_way": return "chibi_busy"
-        case "snack", "cozy_home": return "chibi_snack"
-        default: return "chibi_waiting"
+        case "parcel_wait", "parcel": state = "parcel"
+        case "nap", "low_battery", "late_candle": state = "nap"
+        case "busy", "on_the_way": state = "busy"
+        case "snack", "cozy_home": state = "snack"
+        default: state = "waiting"
         }
+        let key: String
+        switch entry.dutyName ?? "" {
+        case "黎深": key = "lishen"
+        case "祁煜": key = "qiyu"
+        case "沈星回": key = "shenxinghui"
+        case "秦彻": key = "qinche"
+        case "夏以昼": key = "xiazhou"
+        default: key = "xiazhou"
+        }
+        return "chibi_\(key)_\(state)"
     }
 
     private var smallLayout: some View {
@@ -610,7 +624,7 @@ struct DreamLiveActivityWidget: Widget {
         ActivityConfiguration(for: DreamAttributes.self) { context in
             // 锁屏与横幅视图
             HStack(spacing: 12) {
-                Image(islandImageName(for: context.state.pose))
+                Image(islandImageName(for: context.state.pose, dutyName: context.state.dutyName))
                     .resizable()
                     .scaledToFit()
                     .frame(width: 48, height: 48)
@@ -657,7 +671,7 @@ struct DreamLiveActivityWidget: Widget {
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    Image(islandImageName(for: context.state.pose))
+                    Image(islandImageName(for: context.state.pose, dutyName: context.state.dutyName))
                         .resizable()
                         .scaledToFit()
                         .frame(width: 40, height: 40)
@@ -707,7 +721,7 @@ struct DreamLiveActivityWidget: Widget {
                     }
                 }
             } compactLeading: {
-                Image(islandImageName(for: context.state.pose))
+                Image(islandImageName(for: context.state.pose, dutyName: context.state.dutyName))
                     .resizable()
                     .scaledToFit()
                     .frame(width: 22, height: 22)
@@ -737,7 +751,10 @@ struct DreamLiveActivityWidget: Widget {
         }
     }
 
-    private func islandImageName(for pose: String) -> String {
+    private func islandImageName(for pose: String, dutyName: String?) -> String {
+        if let d = dutyName, !d.isEmpty {
+            return DreamTheme.dutyChibiAssetName(dutyName: d, pose: pose) + "_island"
+        }
         switch pose {
         case "nap", "low_battery", "late_candle": return "chibi_nap_island"
         case "parcel_wait", "parcel": return "chibi_parcel_island"

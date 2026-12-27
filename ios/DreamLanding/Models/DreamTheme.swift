@@ -406,3 +406,43 @@ struct SketchIconBadge: View {
         .frame(width: size, height: size)
     }
 }
+
+
+// MARK: - 轮值角色 chibi 资源 (chibi_<key>_<state>.png 位于 Animations/)
+
+extension DreamTheme {
+    /// note 小纸条卡片用的淡绿纸面
+    static let noteCardGreen = Color(UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 0.14, green: 0.21, blue: 0.155, alpha: 1.0)
+            : UIColor(red: 0.855, green: 0.930, blue: 0.820, alpha: 1.0)
+    })
+
+    /// duty_name（中文显示名）→ chibi 资源 key
+    static func dutyChibiKey(from name: String?) -> String {
+        switch name ?? "" {
+        case "黎深": return "lishen"
+        case "祁煜": return "qiyu"
+        case "沈星回": return "shenxinghui"
+        case "秦彻": return "qinche"
+        case "夏以昼": return "xiazhou"
+        default: return "xiazhou"
+        }
+    }
+
+    /// chibi_pose → 状态 key
+    static func dutyChibiState(fromPose pose: String?) -> String {
+        switch pose ?? "waiting" {
+        case "parcel_wait", "parcel": return "parcel"
+        case "nap", "low_battery", "late_candle": return "nap"
+        case "busy", "on_the_way": return "busy"
+        case "snack", "cozy_home": return "snack"
+        default: return "waiting"
+        }
+    }
+
+    /// 拼接完整资源名: chibi_<key>_<state>
+    static func dutyChibiAssetName(dutyName: String?, pose: String?) -> String {
+        "chibi_\(dutyChibiKey(from: dutyName))_\(dutyChibiState(fromPose: pose))"
+    }
+}

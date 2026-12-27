@@ -23,6 +23,7 @@ final class LiveActivityManager {
         }
         return DreamAttributes.ContentState(
             pose: summary.chibiPose,
+            dutyName: summary.dutyName,
             companionNote: (noteText?.isEmpty == false ? noteText! : fallbackNote),
             pendingCount: summary.pendingParcelsCount,
             pickupCode: firstParcel?.pickupCode,
@@ -34,6 +35,7 @@ final class LiveActivityManager {
     static func placeholderState() -> DreamAttributes.ContentState {
         DreamAttributes.ContentState(
             pose: "waiting",
+            dutyName: nil,
             companionNote: AppBranding.fallbackLiveActivityNote,
             pendingCount: 0,
             pickupCode: nil,

@@ -4,6 +4,7 @@ import Foundation
 struct DreamAttributes: ActivityAttributes {
     public struct ContentState: Codable, Hashable {
         var pose: String
+        var dutyName: String?
         var companionNote: String
         var pendingCount: Int
         var pickupCode: String?

@@ -39,13 +39,10 @@ struct HomeView: View {
     }
 
     private var chibiAssetName: String {
-        switch activeSummary?.chibiPose ?? "waiting" {
-        case "parcel_wait", "parcel": return "chibi_parcel"
-        case "nap", "low_battery", "late_candle": return "chibi_nap"
-        case "busy", "on_the_way": return "chibi_busy"
-        case "snack", "cozy_home": return "chibi_snack"
-        default: return "chibi_waiting"
-        }
+        DreamTheme.dutyChibiAssetName(
+            dutyName: activeSummary?.dutyName ?? AppBranding.companionShortName,
+            pose: activeSummary?.chibiPose
+        )
     }
 
     private var poseLabel: String {
@@ -74,6 +71,8 @@ struct HomeView: View {
 
                     heroBentoCard
 
+                    companionNoteCard
+
                     bentoQuickRow
 
                     todoPeriodRow
@@ -83,8 +82,6 @@ struct HomeView: View {
                     healthBentoCard
 
                     smartHomeBentoCard
-
-                    companionNoteCard
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 6)
@@ -1042,7 +1039,7 @@ struct HomeView: View {
                 HStack(spacing: 6) {
                     Image(systemName: "envelope.open.fill")
                         .font(.caption)
-                        .foregroundStyle(DreamTheme.starGold)
+                        .foregroundStyle(DreamTheme.sageGreen)
                     Text(AppBranding.noteCardTitle)
                         .font(.subheadline.weight(.bold))
                         .foregroundStyle(DreamTheme.inkPrimary)
@@ -1072,7 +1069,7 @@ struct HomeView: View {
             }
         }
         .padding(16)
-        .sketchCard(cornerRadius: 22)
+        .bentoCard(color: DreamTheme.noteCardGreen, cornerRadius: 22)
     }
 
     private func refreshAll() async {
