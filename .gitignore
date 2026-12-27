@@ -33,3 +33,8 @@ build/
 *.local.xcconfig
 _work/
 _trash/
+
+# 1227 Xcode 用户数据与本地备份
+ios/DreamLanding.xcodeproj/project.xcworkspace/
+ios/DreamLanding.xcodeproj/xcuserdata/
+*.bak_1227_*
