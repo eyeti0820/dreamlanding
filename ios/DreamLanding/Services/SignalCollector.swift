@@ -550,27 +550,52 @@ final class SignalCollector: NSObject, ObservableObject {
     }
 
     // MARK: - 昨晚睡眠时长（hours）
+    /// 1227 fix: 旧实现窗口是 [昨日12:00, 今日00:00) + .strictStartDate —— 凌晨0点后开始的 asleep 样本
+    /// 全部匹配不到（常见作息 00:30~08:00 → 恒 nil）。改为：回溯 36h 取 asleep*，按 ≥90min 间隔切段，
+    /// 选与"夜间窗"[昨日20:00, 今日12:00]重叠最大的那一整段，只累加落在窗内的部分。
     private func fetchLastNightSleepHours() async -> Double? {
         guard HKHealthStore.isHealthDataAvailable(),
               let type = HKObjectType.categoryType(forIdentifier: .sleepAnalysis) else { return nil }
         let cal = Calendar.current
-        let end = cal.startOfDay(for: Date())
-        guard let start = cal.date(byAdding: .hour, value: -12, to: end) else { return nil }
-        let pred = HKQuery.predicateForSamples(withStart: start, end: end, options: .strictStartDate)
+        let now = Date()
+        let todayStart = cal.startOfDay(for: now)
+        guard let nightStart = cal.date(byAdding: .hour, value: -4, to: todayStart),   // 昨日 20:00
+              let nightEnd = cal.date(byAdding: .hour, value: 12, to: todayStart),     // 今日 12:00
+              let lookback = cal.date(byAdding: .hour, value: -36, to: now) else { return nil }
+        let pred = HKQuery.predicateForSamples(withStart: lookback, end: now, options: .strictStartDate)
         return await withCheckedContinuation { cont in
             let q = HKSampleQuery(sampleType: type, predicate: pred, limit: HKObjectQueryNoLimit, sortDescriptors: nil) { _, samples, _ in
-                let cats = (samples as? [HKCategorySample]) ?? []
-                var total: TimeInterval = 0
-                for s in cats {
-                    // asleepCore / asleepDeep / asleepREM / asleepUnspecified （iOS16+）
-                    if s.value == HKCategoryValueSleepAnalysis.asleepUnspecified.rawValue
-                        || s.value == HKCategoryValueSleepAnalysis.asleepCore.rawValue
-                        || s.value == HKCategoryValueSleepAnalysis.asleepDeep.rawValue
-                        || s.value == HKCategoryValueSleepAnalysis.asleepREM.rawValue {
-                        total += s.endDate.timeIntervalSince(s.startDate)
+                let cats = ((samples as? [HKCategorySample]) ?? []).sorted { $0.startDate < $1.startDate }
+                // asleepCore / asleepDeep / asleepREM / asleepUnspecified （iOS16+）
+                let asleep: Set<Int> = [
+                    HKCategoryValueSleepAnalysis.asleepUnspecified.rawValue,
+                    HKCategoryValueSleepAnalysis.asleepCore.rawValue,
+                    HKCategoryValueSleepAnalysis.asleepDeep.rawValue,
+                    HKCategoryValueSleepAnalysis.asleepREM.rawValue,
+                ]
+                // 按 ≥90min 间隔切段（把夜间主睡眠与白天的碎片小睡分开）
+                var sessions: [[HKCategorySample]] = []
+                for s in cats where asleep.contains(s.value) {
+                    if let lastEnd = sessions.last?.last?.endDate, s.startDate.timeIntervalSince(lastEnd) > 90 * 60 {
+                        sessions.append([s])
+                    } else if sessions.isEmpty {
+                        sessions.append([s])
+                    } else {
+                        sessions[sessions.count - 1].append(s)
                     }
                 }
-                cont.resume(returning: total > 0 ? total / 3600.0 : nil)
+                // 夜里那一整段：与夜间窗重叠最大者（窗内夹取，防跨窗溢出）
+                var best: TimeInterval = 0
+                for session in sessions {
+                    var overlap: TimeInterval = 0
+                    for s in session {
+                        let a = max(s.startDate, nightStart)
+                        let b = min(s.endDate, nightEnd)
+                        if b > a { overlap += b.timeIntervalSince(a) }
+                    }
+                    best = max(best, overlap)
+                }
+                cont.resume(returning: best > 0 ? best / 3600.0 : nil)
             }
             healthStore.execute(q)
         }
