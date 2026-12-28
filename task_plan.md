@@ -7,7 +7,7 @@
 把家园「朋友圈/我们的故事」与「chat 聊天/见面」做进 DreamLanding iOS App(SwiftUI 原生),**对齐现有已上线功能、后端零改动**,与云端同一套库双向异步同步(微信/飞书式),消息提醒 App 直接收。
 
 ## Current Phase
-**S1 导航骨架+朋友圈 + S2 故事书架+阅读器 + S3 chat 聊天 已完成(独立审计 PASS,待主人真机验收);下一片 S4 见面(重设计)**
+**S1 导航骨架+朋友圈 + S2 故事书架+阅读器 + S3 chat 聊天 + S3P1 故事书 UI 精修 已完成(独立审计 PASS,待主人真机验收);下一片 S4 见面(重设计)**
 
 ## 主人拍板定稿(2026-12-27)
 - A1 架构:**全原生 SwiftUI**
@@ -46,6 +46,14 @@
 - 换底图:GET /api/config(bg_all)+POST /api/config/bg(mode color/image),相册选图上传
 - **本片按 S3_TASK §2 清单执行**:会话列表(五角色+红角标)、聊天室(气泡/历史50+上滑翻页/乐观发送/typing/err_seqs重试/`/new`文本)、切泡(括号原子+<8合并+≤6泡+300ms)、voice 播放、image_out 查看、avatar。**S3_TASK §2 未列出的发图上传(/api/upload)与换底图(/api/config/bg)本片未实现**(红线也禁 POST 实弹),留待后续/主人拍板。
 - **Status:** done (2026-12-28 凌晨;DSH 执行完毕;新增 ChatService.swift/ChatView.swift,改 GaiaNavigation/ContentView/pbxproj;generic iOS Simulator 编译成功(0 新增警告,clean 复验通过)+ 真 API 只读探针全 PASS + 切泡 JS↔Swift 384/384 一致 + 子 agent 独立审计 **PASS with minors**(无 blocker/major;6 项 minor 已全部修复并 clean 重建);发消息/重试/`/new` POST 链路按红线仅编译+静态审计,未实弹;真机验收待主人)
+
+### S3P1: 故事书 UI 精修(奶油莫兰迪配色 + 目录磨玻璃卡片) 【done】
+- 任务书 `S3P1_UI_TASK.md`(已归档 `docs/tasks/`);纯 UI 精修切片,impeccable skill 指导(ios/craft-floor/polish/quieter)
+- 书架:`StoryView.swift` 内建 `StoryPalette`(奶油画布+低饱和环境光晕)+ 5 套莫兰迪封面成对动态色(灰粉/燕麦/灰绿/灰蓝/驼色,按书架顺序分配、书名哈希兜底);封面墨字/进度条/徽标/「目录」按钮共享同一封面色系;网格 `adaptive(minimum: 132)`(手机 2 列)
+- 目录页:header/章节行/状态与加载卡全部无边框磨玻璃(`.ultraThinMaterial` + 玻璃 tint/高光 + 双层柔和阴影 + continuous 大圆角),移除全部显式描边;上次读到改实心徽标+芯片+封面色 wash;meta 胶囊 `ViewThatFits` 窄屏换行;继续阅读按钮改封面色成对主按钮
+- 共享顶栏/图标按钮改磨玻璃 chrome(44pt 点击区);阅读器内页正文排版/纸色/底栏未动(仅共享顶栏 chrome 与章节标签 accent 随封面色)
+- 仅改 `ios/DreamLanding/Views/StoryView.swift` 视图层;StoryService.swift/数据逻辑/API/pbxproj 零改动;未新增文件;未 git commit(HEAD 仍 `e946ff0`)
+- **Status:** done (2026-12-28 早晨;DSH 执行完毕;impeccable skill 指导 + xcodebuild clean 构建 0 error/StoryView 0 warning(既有 9 条 warning 未新增)+ WCAG 对比度实算新配色全 ≥4.5:1 + 子 agent 独立审计 **PASS with minors**(无 blocker/major;2 项低风险建议已修并复核 PASS,余项入 progress 遗留);本环境无模拟器未做运行时截图,真机验收待主人)
 
 ### S4: 见面(重设计) 【pending】
 - 苹果磨玻璃卡片+奶油马卡龙点缀+系统字体,功能对齐现有 meet 模式

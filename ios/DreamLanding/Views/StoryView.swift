@@ -1,8 +1,113 @@
 import SwiftUI
 
-// MARK: - 配色与封面(微信读书风；全部动态色，适配深色模式)
+// MARK: - 配色与封面(奶油莫兰迪书架 + 磨玻璃卡片；全部动态色，适配深色模式)
+
+/// 单本书的莫兰迪封面色板(浅色/深色成对定义；文字、进度条、徽标共享同一色系，避免灰字压在彩色上)
+private struct StoryCoverTone {
+    let top: Color
+    let bottom: Color
+    let ink: Color
+    let accent: Color
+    let chipFill: Color
+    let wash: Color
+    let actionFill: Color
+    let actionForeground: Color
+    let actionShadow: Color
+}
 
 private enum StoryPalette {
+    // MARK: 奶油画布与文字
+    static let canvas = dynamic(light: 0xF7F2E8, dark: 0x171512)
+    static let inkPrimary = dynamic(light: 0x25221F, dark: 0xF0EBE0)
+    static let inkSecondary = dynamic(light: 0x6A6156, dark: 0xBDB4A8)
+
+    // MARK: 磨玻璃与柔和阴影
+    static let glassTint = dynamic(
+        light: UIColor(white: 1, alpha: 0.18),
+        dark: UIColor(white: 1, alpha: 0.04)
+    )
+    static let glassHighlight = dynamic(
+        light: UIColor(white: 1, alpha: 0.22),
+        dark: UIColor(white: 1, alpha: 0.05)
+    )
+    static let shadowAmbient = dynamic(
+        light: UIColor(red: 0.29, green: 0.22, blue: 0.16, alpha: 0.12),
+        dark: UIColor(white: 0, alpha: 0.30)
+    )
+    static let shadowContact = dynamic(
+        light: UIColor(red: 0.18, green: 0.13, blue: 0.09, alpha: 0.06),
+        dark: UIColor(white: 0, alpha: 0.24)
+    )
+    static let neutralChipFill = dynamic(
+        light: UIColor(white: 1, alpha: 0.55),
+        dark: UIColor(white: 1, alpha: 0.08)
+    )
+
+    // MARK: 奶油画布上的环境光晕
+    static let glowRose = dynamic(light: 0xEAC9C3, dark: 0x6E4A47)
+    static let glowBlue = dynamic(light: 0xC9D7DF, dark: 0x445A67)
+    static let glowOat = dynamic(light: 0xEAD9C0, dark: 0x6A5641)
+
+    // MARK: 状态卡片的中性主按钮
+    static let neutralActionFill = dynamic(light: 0x5E4A38, dark: 0xE5D5BE)
+    static let neutralActionForeground = dynamic(light: 0xFBF3EA, dark: 0x2E2318)
+
+    // MARK: 封面莫兰迪五色(按书架顺序循环分配；近邻色相区分，整体低饱和暖调)
+    static let coverCount = 5
+
+    private static let coverTones: [StoryCoverTone] = [
+        // 灰粉
+        makeTone(
+            lightTop: 0xE8C6C0, lightBottom: 0xD2A59F, lightInk: 0x5A3A37,
+            darkTop: 0x7B5652, darkBottom: 0x5C3D39, darkInk: 0xF7E8E3,
+            lightAccent: 0x8A4A46, darkAccent: 0xE7B4AE,
+            darkActionForeground: 0x3A211E
+        ),
+        // 燕麦
+        makeTone(
+            lightTop: 0xEDE2CF, lightBottom: 0xDCC8AC, lightInk: 0x4E3E2E,
+            darkTop: 0x76634F, darkBottom: 0x574737, darkInk: 0xF6ECDE,
+            lightAccent: 0x75552C, darkAccent: 0xE3C9A2,
+            darkActionForeground: 0x33261A
+        ),
+        // 灰绿
+        makeTone(
+            lightTop: 0xCED8C7, lightBottom: 0xADBCA4, lightInk: 0x384533,
+            darkTop: 0x5E6E59, darkBottom: 0x455440, darkInk: 0xEBF0E6,
+            lightAccent: 0x475F42, darkAccent: 0xB2C9A9,
+            darkActionForeground: 0x22301F
+        ),
+        // 灰蓝
+        makeTone(
+            lightTop: 0xCBD6DE, lightBottom: 0xA9BBC8, lightInk: 0x33414C,
+            darkTop: 0x576975, darkBottom: 0x3F505B, darkInk: 0xE9F0F4,
+            lightAccent: 0x405A6C, darkAccent: 0xABC3D2,
+            darkActionForeground: 0x1E2C36
+        ),
+        // 驼色
+        makeTone(
+            lightTop: 0xE6CDB0, lightBottom: 0xCDAE89, lightInk: 0x543C26,
+            darkTop: 0x7A6248, darkBottom: 0x5C4733, darkInk: 0xF6EADA,
+            lightAccent: 0x79522A, darkAccent: 0xDFBC93,
+            darkActionForeground: 0x2E2115
+        )
+    ]
+
+    static func cover(_ index: Int) -> StoryCoverTone {
+        let count = coverTones.count
+        return coverTones[((index % count) + count) % count]
+    }
+
+    // 语义色独立定义(不随封面五色顺序变化)：连载中=灰绿，加载失败=灰蓝，空态=燕麦
+    static let statusActive = dynamic(light: 0x475F42, dark: 0xB2C9A9)
+    static let statusActiveFill = dynamic(
+        light: hex(0x475F42, alpha: 0.12),
+        dark: hex(0xB2C9A9, alpha: 0.22)
+    )
+    static let stateErrorTint = dynamic(light: 0xCBD6DE, dark: 0x576975)
+    static let stateEmptyTint = dynamic(light: 0xEDE2CF, dark: 0x76634F)
+
+    // MARK: 阅读器纸张(本轮保持原有正文配色)
     /// 阅读器纸张底色：暖米黄护眼(浅色) / 暖墨黑(深色)
     static let readerBackground = Color(UIColor { traits in
         traits.userInterfaceStyle == .dark
@@ -33,16 +138,61 @@ private enum StoryPalette {
             ? UIColor(white: 1.0, alpha: 0.08)
             : UIColor(white: 0.0, alpha: 0.05)
     })
+
+    // MARK: 色板构造
+    private static func makeTone(
+        lightTop: UInt32, lightBottom: UInt32, lightInk: UInt32,
+        darkTop: UInt32, darkBottom: UInt32, darkInk: UInt32,
+        lightAccent: UInt32, darkAccent: UInt32,
+        darkActionForeground: UInt32
+    ) -> StoryCoverTone {
+        let lightChip = hex(lightAccent, alpha: 0.12)
+        let darkChip = hex(darkAccent, alpha: 0.22)
+        let lightWash = hex(lightAccent, alpha: 0.055)
+        let darkWash = hex(darkAccent, alpha: 0.12)
+        let lightActionShadow = hex(lightAccent, alpha: 0.26)
+        let darkActionShadow = UIColor(red: 0.10, green: 0.07, blue: 0.05, alpha: 0.32)
+        return StoryCoverTone(
+            top: dynamic(light: lightTop, dark: darkTop),
+            bottom: dynamic(light: lightBottom, dark: darkBottom),
+            ink: dynamic(light: lightInk, dark: darkInk),
+            accent: dynamic(light: lightAccent, dark: darkAccent),
+            chipFill: dynamic(light: lightChip, dark: darkChip),
+            wash: dynamic(light: lightWash, dark: darkWash),
+            actionFill: dynamic(light: lightAccent, dark: darkAccent),
+            actionForeground: dynamic(light: 0xFBF3EA, dark: darkActionForeground),
+            actionShadow: dynamic(light: lightActionShadow, dark: darkActionShadow)
+        )
+    }
+
+    private static func hex(_ value: UInt32, alpha: CGFloat = 1) -> UIColor {
+        UIColor(
+            red: CGFloat((value >> 16) & 0xFF) / 255,
+            green: CGFloat((value >> 8) & 0xFF) / 255,
+            blue: CGFloat(value & 0xFF) / 255,
+            alpha: alpha
+        )
+    }
+
+    private static func dynamic(light: UInt32, dark: UInt32) -> Color {
+        dynamic(light: hex(light), dark: hex(dark))
+    }
+
+    private static func dynamic(light: UIColor, dark: UIColor) -> Color {
+        Color(UIColor { traits in
+            traits.userInterfaceStyle == .dark ? dark : light
+        })
+    }
 }
 
 private enum StoryCoverStyle {
-    /// 稳定哈希(不依赖 Swift 进程随机 hashValue)：书名 → 色相 0..<1
-    static func hue(for title: String) -> Double {
+    /// 稳定哈希(不依赖 Swift 进程随机 hashValue)：书名 → 封面莫兰迪色索引兜底
+    static func fallbackIndex(for title: String) -> Int {
         var hash: UInt64 = 5381
         for scalar in title.unicodeScalars {
             hash = (hash &* 33) &+ UInt64(scalar.value)
         }
-        return Double(hash % 360) / 360.0
+        return Int(hash % UInt64(StoryPalette.coverCount))
     }
 
     /// 封面大字：书名第一个字母/汉字(跳过书名号等符号)
@@ -53,29 +203,6 @@ private enum StoryCoverStyle {
         }
         if let first = trimmed.first { return String(first) }
         return "书"
-    }
-
-    static func colors(for title: String, colorScheme: ColorScheme) -> (Color, Color) {
-        let h1 = hue(for: title)
-        let h2 = (h1 + 0.085).truncatingRemainder(dividingBy: 1)
-        if colorScheme == .dark {
-            return (
-                Color(hue: h1, saturation: 0.44, brightness: 0.50),
-                Color(hue: h2, saturation: 0.62, brightness: 0.30)
-            )
-        }
-        return (
-            Color(hue: h1, saturation: 0.46, brightness: 0.88),
-            Color(hue: h2, saturation: 0.64, brightness: 0.62)
-        )
-    }
-
-    static func accent(for title: String, colorScheme: ColorScheme) -> Color {
-        Color(
-            hue: hue(for: title),
-            saturation: colorScheme == .dark ? 0.55 : 0.62,
-            brightness: colorScheme == .dark ? 0.82 : 0.55
-        )
     }
 }
 
@@ -92,51 +219,140 @@ private extension StoryCast {
     }
 }
 
-// MARK: - 程序化封面(后端无封面图字段：书名首字 + 渐变色，色相由书名 hash 派生)
+// MARK: - 程序化封面(后端无封面图字段：书名首字 + 莫兰迪成对渐变，色板按书架顺序分配、书名哈希兜底)
 
 private struct StoryCover: View {
     let title: String
+    let paletteIndex: Int
     @Environment(\.colorScheme) private var colorScheme
+
+    private var tone: StoryCoverTone { StoryPalette.cover(paletteIndex) }
 
     var body: some View {
         GeometryReader { proxy in
-            let palette = StoryCoverStyle.colors(for: title, colorScheme: colorScheme)
             ZStack {
-                LinearGradient(colors: [palette.0, palette.1], startPoint: .topLeading, endPoint: .bottomTrailing)
+                LinearGradient(colors: [tone.top, tone.bottom], startPoint: .topLeading, endPoint: .bottomTrailing)
 
                 Circle()
-                    .fill(Color.white.opacity(0.10))
+                    .fill(Color.white.opacity(colorScheme == .dark ? 0.08 : 0.24))
                     .frame(width: proxy.size.width * 1.05, height: proxy.size.width * 1.05)
-                    .offset(x: proxy.size.width * 0.34, y: -proxy.size.height * 0.30)
+                    .offset(x: proxy.size.width * 0.36, y: -proxy.size.height * 0.32)
 
                 Circle()
-                    .stroke(Color.white.opacity(0.14), lineWidth: 1)
+                    .stroke(tone.ink.opacity(colorScheme == .dark ? 0.16 : 0.12), lineWidth: 1)
                     .frame(width: proxy.size.width * 0.62, height: proxy.size.width * 0.62)
-                    .offset(x: -proxy.size.width * 0.28, y: proxy.size.height * 0.30)
+                    .offset(x: -proxy.size.width * 0.30, y: proxy.size.height * 0.32)
 
                 HStack(spacing: 0) {
                     Rectangle()
-                        .fill(Color.black.opacity(0.14))
+                        .fill(tone.ink.opacity(colorScheme == .dark ? 0.16 : 0.09))
                         .frame(width: max(4, proxy.size.width * 0.055))
                     Spacer(minLength: 0)
                 }
 
                 Text(StoryCoverStyle.initial(for: title))
                     .font(.system(size: max(20, proxy.size.width * 0.44), weight: .bold, design: .rounded))
-                    .foregroundStyle(Color.white.opacity(0.94))
-                    .shadow(color: Color.black.opacity(0.18), radius: 4, x: 0, y: 2)
+                    .foregroundStyle(tone.ink)
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
                     .padding(.horizontal, 8)
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
         }
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .stroke(Color.white.opacity(colorScheme == .dark ? 0.10 : 0.22), lineWidth: 0.8)
-        )
-        .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.34 : 0.14), radius: 8, x: 0, y: 4)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .shadow(color: StoryPalette.shadowAmbient, radius: 10, x: 0, y: 5)
+        .shadow(color: StoryPalette.shadowContact, radius: 2, x: 0, y: 1)
+        .accessibilityHidden(true)
+    }
+}
+
+// MARK: - 磨玻璃卡片 / 轻量玻璃控件 / 奶油画布
+
+private struct StoryGlassCardModifier: ViewModifier {
+    var cornerRadius: CGFloat = 26
+    var accentTint: Color?
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        content
+            .background {
+                ZStack {
+                    shape.fill(.ultraThinMaterial)
+                    shape.fill(StoryPalette.glassTint)
+                    if let accentTint {
+                        shape.fill(accentTint)
+                    }
+                    shape.fill(
+                        LinearGradient(
+                            colors: [StoryPalette.glassHighlight, Color.clear],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                }
+            }
+            .clipShape(shape)
+            .shadow(color: StoryPalette.shadowAmbient, radius: 18, x: 0, y: 10)
+            .shadow(color: StoryPalette.shadowContact, radius: 3, x: 0, y: 1.5)
+    }
+}
+
+private struct StoryGlassChromeModifier<S: Shape>: ViewModifier {
+    let shape: S
+
+    func body(content: Content) -> some View {
+        content
+            .background {
+                ZStack {
+                    shape.fill(.ultraThinMaterial)
+                    shape.fill(StoryPalette.glassTint)
+                }
+            }
+            .clipShape(shape)
+            .shadow(color: StoryPalette.shadowAmbient, radius: 8, x: 0, y: 3)
+            .shadow(color: StoryPalette.shadowContact, radius: 1.5, x: 0, y: 0.8)
+    }
+}
+
+private extension View {
+    func storyGlassCard(cornerRadius: CGFloat = 26, accentTint: Color? = nil) -> some View {
+        modifier(StoryGlassCardModifier(cornerRadius: cornerRadius, accentTint: accentTint))
+    }
+
+    func storyGlassChrome<S: Shape>(_ shape: S) -> some View {
+        modifier(StoryGlassChromeModifier(shape: shape))
+    }
+}
+
+private struct StoryCanvasBackground: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        ZStack {
+            StoryPalette.canvas
+            GeometryReader { proxy in
+                ZStack {
+                    Circle()
+                        .fill(StoryPalette.glowRose)
+                        .frame(width: proxy.size.width * 1.05, height: proxy.size.width * 1.05)
+                        .blur(radius: 78)
+                        .offset(x: -proxy.size.width * 0.30, y: -proxy.size.height * 0.12)
+                    Circle()
+                        .fill(StoryPalette.glowBlue)
+                        .frame(width: proxy.size.width * 0.92, height: proxy.size.width * 0.92)
+                        .blur(radius: 88)
+                        .offset(x: proxy.size.width * 0.46, y: proxy.size.height * 0.12)
+                    Circle()
+                        .fill(StoryPalette.glowOat)
+                        .frame(width: proxy.size.width * 1.05, height: proxy.size.width * 1.05)
+                        .blur(radius: 96)
+                        .offset(x: -proxy.size.width * 0.10, y: proxy.size.height * 0.66)
+                }
+                .opacity(colorScheme == .dark ? 0.42 : 0.58)
+            }
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
 }
@@ -161,20 +377,20 @@ private struct StoryTopBar<Trailing: View>: View {
 
     var body: some View {
         ZStack {
-            VStack(spacing: 1) {
+            VStack(spacing: 2) {
                 Text(title)
-                    .font(.system(size: 17, weight: .bold, design: .rounded))
-                    .foregroundStyle(DreamTheme.inkPrimary)
+                    .font(.system(size: 17, weight: .semibold, design: .rounded))
+                    .foregroundStyle(StoryPalette.inkPrimary)
                     .lineLimit(1)
                 if let subtitle, !subtitle.isEmpty {
                     Text(subtitle)
-                        .font(.system(size: 11))
-                        .foregroundStyle(DreamTheme.inkSecondary)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(StoryPalette.inkSecondary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
                 }
             }
-            .padding(.horizontal, 84)
+            .padding(.horizontal, 94)
 
             HStack(spacing: 0) {
                 if showsBack {
@@ -183,19 +399,19 @@ private struct StoryTopBar<Trailing: View>: View {
                             Image(systemName: "chevron.left")
                                 .font(.caption.weight(.bold))
                             Text("返回")
-                                .font(.subheadline.weight(.bold))
+                                .font(.subheadline.weight(.semibold))
                         }
-                        .foregroundStyle(DreamTheme.inkPrimary)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(DreamTheme.cardBackground)
-                        .clipShape(Capsule())
-                        .overlay(Capsule().stroke(DreamTheme.inkBorder, lineWidth: 1))
+                        .foregroundStyle(StoryPalette.inkPrimary)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 9)
+                        .storyGlassChrome(Capsule())
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("story-back")
                 } else {
-                    Color.clear.frame(width: 64, height: 1)
+                    Color.clear.frame(width: 44, height: 1)
                 }
                 Spacer(minLength: 8)
                 trailing()
@@ -218,12 +434,12 @@ private struct StoryIconButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: systemName)
-                .font(.system(size: 13, weight: .bold))
-                .foregroundStyle(DreamTheme.inkPrimary)
-                .frame(width: 36, height: 36)
-                .background(DreamTheme.cardBackground)
-                .clipShape(Circle())
-                .overlay(Circle().stroke(DreamTheme.inkBorder, lineWidth: 1))
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(StoryPalette.inkPrimary)
+                .frame(width: 40, height: 40)
+                .storyGlassChrome(Circle())
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
                 .opacity(isBusy ? 0.45 : 1)
         }
         .buttonStyle(.plain)
@@ -239,40 +455,41 @@ private struct StoryStateCard: View {
     let message: String
     var actionTitle: String?
     var action: (() -> Void)?
-    var tint: Color = DreamTheme.bentoBlue
+    var tint: Color = StoryPalette.stateErrorTint
 
     var body: some View {
         VStack(spacing: 14) {
             ZStack {
                 Circle()
-                    .fill(tint.opacity(0.75))
+                    .fill(tint)
                 Image(systemName: icon)
                     .font(.system(size: 24, weight: .semibold))
-                    .foregroundStyle(DreamTheme.inkPrimary)
+                    .foregroundStyle(StoryPalette.inkPrimary)
             }
             .frame(width: 64, height: 64)
-            .overlay(Circle().stroke(DreamTheme.inkBorder, lineWidth: 1))
+            .shadow(color: StoryPalette.shadowContact, radius: 4, x: 0, y: 2)
 
             Text(title)
                 .font(.system(size: 17, weight: .bold, design: .rounded))
-                .foregroundStyle(DreamTheme.inkPrimary)
+                .foregroundStyle(StoryPalette.inkPrimary)
                 .multilineTextAlignment(.center)
 
             Text(message)
                 .font(.system(size: 13))
-                .foregroundStyle(DreamTheme.inkSecondary)
+                .foregroundStyle(StoryPalette.inkSecondary)
                 .multilineTextAlignment(.center)
                 .lineSpacing(3)
 
             if let actionTitle, let action {
                 Button(action: action) {
                     Text(actionTitle)
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(DreamTheme.pillDarkFg)
-                        .padding(.horizontal, 22)
-                        .padding(.vertical, 10)
-                        .background(DreamTheme.pillDarkBg)
-                        .clipShape(Capsule())
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(StoryPalette.neutralActionForeground)
+                        .padding(.horizontal, 24)
+                        .padding(.vertical, 11)
+                        .frame(minHeight: 44)
+                        .background(StoryPalette.neutralActionFill, in: Capsule())
+                        .shadow(color: StoryPalette.shadowAmbient, radius: 10, x: 0, y: 5)
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("story-retry")
@@ -282,13 +499,7 @@ private struct StoryStateCard: View {
         .padding(.horizontal, 22)
         .padding(.vertical, 26)
         .frame(maxWidth: .infinity)
-        .background(DreamTheme.cardBackground)
-        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .stroke(DreamTheme.inkBorder, lineWidth: 1)
-        )
-        .shadow(color: Color.black.opacity(0.05), radius: 10, x: 0, y: 4)
+        .storyGlassCard(cornerRadius: 26)
     }
 }
 
@@ -299,20 +510,15 @@ private struct StoryLoadingCard: View {
         VStack(spacing: 12) {
             ProgressView()
                 .progressViewStyle(.circular)
-                .tint(DreamTheme.inkSecondary)
+                .tint(StoryPalette.inkSecondary)
             Text(title)
                 .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(DreamTheme.inkSecondary)
+                .foregroundStyle(StoryPalette.inkSecondary)
         }
         .padding(.horizontal, 24)
         .padding(.vertical, 28)
         .frame(maxWidth: .infinity)
-        .background(DreamTheme.cardBackground)
-        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .stroke(DreamTheme.inkBorder, lineWidth: 1)
-        )
+        .storyGlassCard(cornerRadius: 26)
     }
 }
 
@@ -360,14 +566,12 @@ private final class StoryShelfViewModel: ObservableObject {
 
 private struct StoryBookCard: View {
     let book: StoryBook
+    let paletteIndex: Int
     let progress: StoryProgress?
     let onOpenBook: () -> Void
     let onOpenDirectory: () -> Void
-    @Environment(\.colorScheme) private var colorScheme
 
-    private var accent: Color {
-        StoryCoverStyle.accent(for: book.title, colorScheme: colorScheme)
-    }
+    private var tone: StoryCoverTone { StoryPalette.cover(paletteIndex) }
 
     private var updateText: String {
         guard book.lastChapterAt != nil else { return "未开笔" }
@@ -380,7 +584,7 @@ private struct StoryBookCard: View {
             Button(action: onOpenBook) {
                 VStack(alignment: .leading, spacing: 8) {
                     ZStack(alignment: .bottom) {
-                        StoryCover(title: book.title)
+                        StoryCover(title: book.title, paletteIndex: paletteIndex)
                             .aspectRatio(3.0 / 4.0, contentMode: .fit)
                         if let progress, book.displayChapterCount > 0 {
                             progressBar(progress)
@@ -388,7 +592,7 @@ private struct StoryBookCard: View {
                     }
                     Text(book.title)
                         .font(.system(size: 15, weight: .semibold, design: .rounded))
-                        .foregroundStyle(DreamTheme.inkPrimary)
+                        .foregroundStyle(StoryPalette.inkPrimary)
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
                         .frame(maxWidth: .infinity, minHeight: 38, alignment: .topLeading)
@@ -398,9 +602,12 @@ private struct StoryBookCard: View {
             .accessibilityIdentifier("story-book-\(book.id)")
             .accessibilityLabel("\(book.title)，\(book.displayChapterCount) 章，\(updateText)")
 
-            Text("\(book.displayChapterCount) 章 · \(updateText)")
+            (Text("\(book.displayChapterCount) 章")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(StoryPalette.inkPrimary)
+             + Text(" · \(updateText)")
                 .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(DreamTheme.inkSecondary)
+                .foregroundStyle(StoryPalette.inkSecondary))
                 .lineLimit(1)
                 .minimumScaleFactor(0.72)
 
@@ -408,28 +615,32 @@ private struct StoryBookCard: View {
                 if let progress {
                     Text("读到第\(progress.chapterIdx)章")
                         .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(accent)
+                        .foregroundStyle(tone.accent)
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
-                } else if !book.enabled {
-                    Text("已停更")
-                        .font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(DreamTheme.inkSecondary.opacity(0.9))
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(tone.chipFill, in: Capsule())
                 } else {
-                    Text("连载中")
-                        .font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(DreamTheme.inkSecondary.opacity(0.9))
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(book.enabled ? StoryPalette.statusActive : StoryPalette.inkSecondary.opacity(0.55))
+                            .frame(width: 6, height: 6)
+                        Text(book.enabled ? "连载中" : "已停更")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(StoryPalette.inkSecondary)
+                    }
                 }
                 Spacer(minLength: 2)
                 Button(action: onOpenDirectory) {
                     Text("目录")
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(DreamTheme.inkPrimary)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 4)
-                        .background(DreamTheme.softSurface)
-                        .clipShape(Capsule())
-                        .overlay(Capsule().stroke(DreamTheme.inkBorder, lineWidth: 0.8))
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(tone.accent)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 7)
+                        .background(tone.chipFill, in: Capsule())
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("\(book.title) 目录")
@@ -444,8 +655,8 @@ private struct StoryBookCard: View {
         let ratio = min(max(Double(progress.chapterIdx) / Double(total), 0.04), 1.0)
         GeometryReader { proxy in
             ZStack(alignment: .leading) {
-                Capsule().fill(Color.white.opacity(0.28))
-                Capsule().fill(Color.white.opacity(0.92))
+                Capsule().fill(tone.ink.opacity(0.20))
+                Capsule().fill(tone.ink.opacity(0.88))
                     .frame(width: max(6, proxy.size.width * ratio))
             }
         }
@@ -487,6 +698,7 @@ struct StoryShelfView: View {
             case .directory(let book):
                 StoryDirectoryView(
                     book: book,
+                    paletteIndex: paletteIndex(for: book),
                     cachedDetail: detailCache[book.id],
                     progressStore: progressStore,
                     onBack: { screen = .shelf },
@@ -500,6 +712,7 @@ struct StoryShelfView: View {
             case .reader(let book, let initialChapterId, let preloadedChapters):
                 StoryReaderHostView(
                     book: book,
+                    paletteIndex: paletteIndex(for: book),
                     initialChapterId: initialChapterId,
                     preloadedChapters: preloadedChapters,
                     progressStore: progressStore,
@@ -511,6 +724,14 @@ struct StoryShelfView: View {
         }
         .animation(.easeInOut(duration: 0.22), value: screen)
         .toolbar(.hidden, for: .navigationBar)
+    }
+
+    /// 与书架顺序一一对应，保证相邻书封面落在不同莫兰迪色；兜底按书名稳定哈希。
+    private func paletteIndex(for book: StoryBook) -> Int {
+        if let index = model.books.firstIndex(where: { $0.id == book.id }) {
+            return index
+        }
+        return StoryCoverStyle.fallbackIndex(for: book.title)
     }
 
     /// 点书：读过 → 直接跳回上次章节；还没读过 → 进目录。
@@ -534,7 +755,7 @@ struct StoryShelfView: View {
 
     private var shelfContent: some View {
         ZStack {
-            DreamTheme.paperBackground.ignoresSafeArea()
+            StoryCanvasBackground()
             VStack(spacing: 0) {
                 StoryTopBar(title: "我们的故事", subtitle: nil, showsBack: showsBack, onBack: { dismiss() }) {
                     StoryIconButton(
@@ -566,10 +787,10 @@ struct StoryShelfView: View {
         VStack(alignment: .leading, spacing: 4) {
             Text("书架")
                 .font(.system(size: 30, weight: .bold, design: .rounded))
-                .foregroundStyle(DreamTheme.inkPrimary)
+                .foregroundStyle(StoryPalette.inkPrimary)
             Text(model.books.isEmpty ? "他们的笔迹，都在这里" : "共 \(model.books.count) 部 · 与家园云端同步")
-                .font(.system(size: 12.5, weight: .medium))
-                .foregroundStyle(DreamTheme.inkSecondary)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(StoryPalette.inkSecondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.top, 2)
@@ -587,7 +808,7 @@ struct StoryShelfView: View {
                 message: "检查一下网络，再翻一次书架。",
                 actionTitle: "重试",
                 action: { Task { await model.refresh() } },
-                tint: DreamTheme.bentoBlue
+                tint: StoryPalette.stateErrorTint
             )
             .padding(.top, 12)
         } else if model.books.isEmpty {
@@ -597,18 +818,19 @@ struct StoryShelfView: View {
                 message: "等第一部故事写下来，这里就会亮起来。",
                 actionTitle: "刷新",
                 action: { Task { await model.refresh() } },
-                tint: DreamTheme.bentoButter
+                tint: StoryPalette.stateEmptyTint
             )
             .padding(.top, 12)
         } else {
             LazyVGrid(
-                columns: [GridItem(.adaptive(minimum: 104, maximum: 140), spacing: 16, alignment: .top)],
+                columns: [GridItem(.adaptive(minimum: 132), spacing: 16, alignment: .top)],
                 alignment: .leading,
-                spacing: 22
+                spacing: 24
             ) {
-                ForEach(model.books) { book in
+                ForEach(Array(model.books.enumerated()), id: \.element.id) { index, book in
                     StoryBookCard(
                         book: book,
+                        paletteIndex: index,
                         progress: progressStore.entry(for: book.id),
                         onOpenBook: { openBook(book) },
                         onOpenDirectory: { openDirectory(book) }
@@ -618,8 +840,8 @@ struct StoryShelfView: View {
             .padding(.top, 4)
 
             Text("— 我们的故事 · 共 \(model.books.count) 部 —")
-                .font(.system(size: 11))
-                .foregroundStyle(DreamTheme.inkSecondary.opacity(0.7))
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(StoryPalette.inkSecondary)
                 .frame(maxWidth: .infinity)
                 .padding(.top, 4)
         }
@@ -630,6 +852,7 @@ struct StoryShelfView: View {
 
 private struct StoryDirectoryView: View {
     let book: StoryBook
+    let paletteIndex: Int
     @ObservedObject var progressStore: StoryProgressStore
     let onBack: () -> Void
     let onLoaded: (StoryBook) -> Void
@@ -639,13 +862,13 @@ private struct StoryDirectoryView: View {
     @State private var isLoading = false
     @State private var loadFailed = false
     @State private var didLoad = false
-    @Environment(\.colorScheme) private var colorScheme
 
-    init(book: StoryBook, cachedDetail: StoryBook?, progressStore: StoryProgressStore,
+    init(book: StoryBook, paletteIndex: Int, cachedDetail: StoryBook?, progressStore: StoryProgressStore,
          onBack: @escaping () -> Void,
          onLoaded: @escaping (StoryBook) -> Void,
          onOpenChapter: @escaping ([StoryChapterSummary], Int?) -> Void) {
         self.book = book
+        self.paletteIndex = paletteIndex
         _progressStore = ObservedObject(wrappedValue: progressStore)
         self.onBack = onBack
         self.onLoaded = onLoaded
@@ -656,7 +879,7 @@ private struct StoryDirectoryView: View {
     /// 只展示 kind=='chapter' 的正文(过滤 master_note 主人纸条)，按 idx 排序。
     private var chapters: [StoryChapterSummary] { detail?.chapterList ?? [] }
     private var savedProgress: StoryProgress? { progressStore.entry(for: book.id) }
-    private var accent: Color { StoryCoverStyle.accent(for: book.title, colorScheme: colorScheme) }
+    private var tone: StoryCoverTone { StoryPalette.cover(paletteIndex) }
 
     private var savedChapterId: Int? {
         guard let saved = savedProgress,
@@ -684,7 +907,7 @@ private struct StoryDirectoryView: View {
     var body: some View {
         ScrollViewReader { proxy in
             ZStack {
-                DreamTheme.paperBackground.ignoresSafeArea()
+                StoryCanvasBackground()
                 VStack(spacing: 0) {
                     StoryTopBar(title: "目录", subtitle: book.title, showsBack: true, onBack: onBack) {
                         Color.clear.frame(width: 1, height: 1)
@@ -708,13 +931,13 @@ private struct StoryDirectoryView: View {
     private var headerCard: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top, spacing: 14) {
-                StoryCover(title: book.title)
-                    .frame(width: 62, height: 82)
+                StoryCover(title: book.title, paletteIndex: paletteIndex)
+                    .frame(width: 66, height: 88)
 
                 VStack(alignment: .leading, spacing: 6) {
                     Text(book.title)
                         .font(.system(size: 19, weight: .bold, design: .rounded))
-                        .foregroundStyle(DreamTheme.inkPrimary)
+                        .foregroundStyle(StoryPalette.inkPrimary)
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
 
@@ -722,68 +945,100 @@ private struct StoryDirectoryView: View {
                     if !castText.isEmpty {
                         Text(castText)
                             .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(DreamTheme.inkSecondary)
+                            .foregroundStyle(StoryPalette.inkSecondary)
                             .lineLimit(2)
                     }
 
-                    HStack(spacing: 6) {
-                        metaPill("\(displayChapterCount) 章")
-                        metaPill(updateLabel)
-                        metaPill(book.enabled ? "连载中" : "已停更")
-                    }
+                    metaPills
                 }
                 Spacer(minLength: 0)
             }
 
             if !chapters.isEmpty {
-                Button {
-                    onOpenChapter(chapters, savedChapterId ?? chapters.first?.id)
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "book.fill")
-                            .font(.system(size: 13, weight: .semibold))
-                        Text(continueTitle)
-                            .font(.system(size: 14, weight: .bold))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                        Spacer(minLength: 4)
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 12, weight: .semibold))
-                            .opacity(0.8)
-                    }
-                    .foregroundStyle(DreamTheme.pillDarkFg)
-                    .padding(.horizontal, 14)
-                    .frame(height: 44)
-                    .frame(maxWidth: .infinity)
-                    .background(DreamTheme.pillDarkBg)
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("story-continue-reading")
-                .accessibilityLabel(continueTitle)
+                continueButton
             }
         }
-        .padding(14)
-        .background(DreamTheme.cardBackground)
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .stroke(DreamTheme.inkBorder, lineWidth: 1)
-        )
-        .shadow(color: Color.black.opacity(0.05), radius: 10, x: 0, y: 4)
+        .padding(16)
+        .storyGlassCard(cornerRadius: 28)
     }
 
-    private func metaPill(_ text: String) -> some View {
-        Text(text)
+    private var metaPills: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) {
+                countPill
+                updatePill
+                statusPill
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    countPill
+                    statusPill
+                }
+                updatePill
+            }
+        }
+    }
+
+    private var countPill: some View {
+        Text("\(displayChapterCount) 章")
             .font(.system(size: 10.5, weight: .semibold))
-            .foregroundStyle(DreamTheme.inkSecondary)
+            .foregroundStyle(tone.accent)
+            .lineLimit(1)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 5)
+            .background(tone.chipFill, in: Capsule())
+    }
+
+    private var updatePill: some View {
+        Text(updateLabel)
+            .font(.system(size: 10.5, weight: .semibold))
+            .foregroundStyle(StoryPalette.inkSecondary)
             .lineLimit(1)
             .minimumScaleFactor(0.75)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background(DreamTheme.softSurface)
-            .clipShape(Capsule())
+            .padding(.horizontal, 9)
+            .padding(.vertical, 5)
+            .background(StoryPalette.neutralChipFill, in: Capsule())
+    }
+
+    private var statusPill: some View {
+        let active = book.enabled
+        return Text(active ? "连载中" : "已停更")
+            .font(.system(size: 10.5, weight: .semibold))
+            .foregroundStyle(active ? StoryPalette.statusActive : StoryPalette.inkSecondary)
+            .lineLimit(1)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 5)
+            .background(active ? StoryPalette.statusActiveFill : StoryPalette.neutralChipFill, in: Capsule())
+    }
+
+    private var continueButton: some View {
+        Button {
+            onOpenChapter(chapters, savedChapterId ?? chapters.first?.id)
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "book.fill")
+                    .font(.system(size: 13, weight: .semibold))
+                Text(continueTitle)
+                    .font(.system(size: 14.5, weight: .semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .opacity(0.9)
+            }
+            .foregroundStyle(tone.actionForeground)
+            .padding(.horizontal, 16)
+            .frame(height: 46)
+            .frame(maxWidth: .infinity)
+            .background(tone.actionFill, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .shadow(color: tone.actionShadow, radius: 12, x: 0, y: 6)
+            .shadow(color: StoryPalette.shadowContact, radius: 1.5, x: 0, y: 1)
+            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("story-continue-reading")
+        .accessibilityLabel(continueTitle)
     }
 
     @ViewBuilder
@@ -798,7 +1053,7 @@ private struct StoryDirectoryView: View {
                 message: "故事还在云端，检查网络后再试一次。",
                 actionTitle: "重试",
                 action: { Task { await reload(proxy: proxy) } },
-                tint: DreamTheme.bentoBlue
+                tint: StoryPalette.stateErrorTint
             )
         } else if chapters.isEmpty {
             StoryStateCard(
@@ -807,27 +1062,27 @@ private struct StoryDirectoryView: View {
                 message: "等角色写下第一笔，目录就会出现在这里。",
                 actionTitle: "刷新",
                 action: { Task { await reload(proxy: proxy) } },
-                tint: DreamTheme.bentoButter
+                tint: StoryPalette.stateEmptyTint
             )
         } else {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .firstTextBaseline) {
                     Text("章节目录")
                         .font(.system(size: 15, weight: .bold, design: .rounded))
-                        .foregroundStyle(DreamTheme.inkPrimary)
+                        .foregroundStyle(StoryPalette.inkPrimary)
                     Spacer()
                     Text("共 \(chapters.count) 章")
                         .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(DreamTheme.inkSecondary)
+                        .foregroundStyle(StoryPalette.inkSecondary)
                 }
-                .padding(.horizontal, 2)
+                .padding(.horizontal, 4)
 
                 LazyVStack(spacing: 10) {
                     ForEach(chapters) { chapter in
                         StoryChapterRow(
                             chapter: chapter,
                             isLastRead: savedProgress?.chapterId == chapter.id,
-                            accent: accent,
+                            tone: tone,
                             onTap: { onOpenChapter(chapters, chapter.id) }
                         )
                         .id("story-chapter-\(chapter.id)")
@@ -882,9 +1137,8 @@ private struct StoryDirectoryView: View {
 private struct StoryChapterRow: View {
     let chapter: StoryChapterSummary
     let isLastRead: Bool
-    let accent: Color
+    let tone: StoryCoverTone
     let onTap: () -> Void
-    @Environment(\.colorScheme) private var colorScheme
 
     private var authorName: String { StoryCast.name(for: chapter.authorSlug) }
     private var authorTint: Color { StoryCast.color(for: chapter.authorSlug) }
@@ -893,18 +1147,18 @@ private struct StoryChapterRow: View {
         Button(action: onTap) {
             HStack(alignment: .top, spacing: 12) {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(accent.opacity(colorScheme == .dark ? 0.28 : 0.14))
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .fill(isLastRead ? tone.actionFill : tone.chipFill)
                     Text(StoryFormat.chapterNumber(chapter.idx))
                         .font(.system(size: 12, weight: .bold, design: .rounded))
-                        .foregroundStyle(accent)
+                        .foregroundStyle(isLastRead ? tone.actionForeground : tone.accent)
                 }
-                .frame(width: 34, height: 34)
+                .frame(width: 36, height: 36)
 
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 7) {
                     Text(chapter.displayTitle)
                         .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(DreamTheme.inkPrimary)
+                        .foregroundStyle(StoryPalette.inkPrimary)
                         .multilineTextAlignment(.leading)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
@@ -912,38 +1166,31 @@ private struct StoryChapterRow: View {
                     HStack(spacing: 6) {
                         Text(authorName)
                             .font(.system(size: 10.5, weight: .bold))
-                            .foregroundStyle(DreamTheme.inkPrimary)
+                            .foregroundStyle(StoryPalette.inkPrimary)
                             .padding(.horizontal, 7)
-                            .padding(.vertical, 2.5)
-                            .background(authorTint)
-                            .clipShape(Capsule())
+                            .padding(.vertical, 3)
+                            .background(authorTint, in: Capsule())
                         Text(StoryFormat.wordCount(chapter.chars))
-                            .font(.system(size: 11))
-                            .foregroundStyle(DreamTheme.inkSecondary)
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(StoryPalette.inkSecondary)
                             .lineLimit(1)
                         Spacer(minLength: 2)
                         if isLastRead {
                             Text("上次读到")
                                 .font(.system(size: 10, weight: .bold))
-                                .foregroundStyle(accent)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(accent.opacity(colorScheme == .dark ? 0.20 : 0.10))
-                                .clipShape(Capsule())
+                                .foregroundStyle(tone.accent)
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 3)
+                                .background(tone.chipFill, in: Capsule())
                                 .fixedSize()
                         }
                     }
                 }
             }
-            .padding(12)
+            .padding(13)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(DreamTheme.cardBackground)
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(isLastRead ? accent.opacity(0.55) : DreamTheme.inkBorder, lineWidth: isLastRead ? 1.4 : 1)
-            )
-            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .storyGlassCard(cornerRadius: 22, accentTint: isLastRead ? tone.wash : nil)
+            .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("story-chapter-\(chapter.id)")
@@ -955,6 +1202,7 @@ private struct StoryChapterRow: View {
 
 private struct StoryReaderHostView: View {
     let book: StoryBook
+    let paletteIndex: Int
     let initialChapterId: Int?
     let preloadedChapters: [StoryChapterSummary]?
     @ObservedObject var progressStore: StoryProgressStore
@@ -966,11 +1214,12 @@ private struct StoryReaderHostView: View {
     @State private var loadFailed = false
     @State private var retryToken = 0
 
-    init(book: StoryBook, initialChapterId: Int?, preloadedChapters: [StoryChapterSummary]?,
+    init(book: StoryBook, paletteIndex: Int, initialChapterId: Int?, preloadedChapters: [StoryChapterSummary]?,
          progressStore: StoryProgressStore,
          onBack: @escaping () -> Void,
          onOpenDirectory: @escaping () -> Void) {
         self.book = book
+        self.paletteIndex = paletteIndex
         self.initialChapterId = initialChapterId
         self.preloadedChapters = preloadedChapters
         _progressStore = ObservedObject(wrappedValue: progressStore)
@@ -993,7 +1242,7 @@ private struct StoryReaderHostView: View {
                             message: "主人纸条会自动过滤，只留下故事正文。",
                             actionTitle: "返回",
                             action: onBack,
-                            tint: DreamTheme.bentoButter
+                            tint: StoryPalette.stateEmptyTint
                         )
                         .padding(.horizontal, 24)
                         Spacer(minLength: 0)
@@ -1001,6 +1250,7 @@ private struct StoryReaderHostView: View {
                 } else {
                     StoryReaderView(
                         book: book,
+                        paletteIndex: paletteIndex,
                         chapters: chapters,
                         initialChapterId: initialChapterId,
                         progressStore: progressStore,
@@ -1018,7 +1268,7 @@ private struct StoryReaderHostView: View {
                         message: "网络好像走神了，再试一次。",
                         actionTitle: "重试",
                         action: { retryToken += 1 },
-                        tint: DreamTheme.bentoBlue
+                        tint: StoryPalette.stateErrorTint
                     )
                     .padding(.horizontal, 24)
                     Spacer(minLength: 0)
@@ -1067,6 +1317,7 @@ private struct StoryReaderHostView: View {
 
 private struct StoryReaderView: View {
     let book: StoryBook
+    let paletteIndex: Int
     let chapters: [StoryChapterSummary]
     @ObservedObject var progressStore: StoryProgressStore
     let onBack: () -> Void
@@ -1078,13 +1329,13 @@ private struct StoryReaderView: View {
     @State private var cache: [Int: StoryChapterFull] = [:]
     @State private var retryToken = 0
     @AppStorage("dl_story_font_step") private var fontStep = 1
-    @Environment(\.colorScheme) private var colorScheme
 
-    init(book: StoryBook, chapters: [StoryChapterSummary], initialChapterId: Int?,
+    init(book: StoryBook, paletteIndex: Int, chapters: [StoryChapterSummary], initialChapterId: Int?,
          progressStore: StoryProgressStore,
          onBack: @escaping () -> Void,
          onOpenDirectory: @escaping () -> Void) {
         self.book = book
+        self.paletteIndex = paletteIndex
         self.chapters = chapters
         _progressStore = ObservedObject(wrappedValue: progressStore)
         self.onBack = onBack
@@ -1139,7 +1390,7 @@ private struct StoryReaderView: View {
     }
 
     private var accent: Color {
-        StoryCoverStyle.accent(for: book.title, colorScheme: colorScheme)
+        StoryPalette.cover(paletteIndex).accent
     }
 
     private var loadKey: String {
@@ -1174,7 +1425,7 @@ private struct StoryReaderView: View {
                 onBack()
             }
         ) {
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 StoryIconButton(
                     systemName: "list.bullet",
                     label: "目录",
@@ -1188,10 +1439,10 @@ private struct StoryReaderView: View {
                     Text("Aa")
                         .font(.system(size: fontStep == 0 ? 11 : (fontStep == 2 ? 15 : 13), weight: .bold))
                         .foregroundStyle(StoryPalette.readerText)
-                        .frame(width: 36, height: 36)
-                        .background(DreamTheme.cardBackground)
-                        .clipShape(Circle())
-                        .overlay(Circle().stroke(DreamTheme.inkBorder, lineWidth: 1))
+                        .frame(width: 40, height: 40)
+                        .storyGlassChrome(Circle())
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("切换字号")
@@ -1210,7 +1461,7 @@ private struct StoryReaderView: View {
                     message: "网络好像走神了，再试一次。",
                     actionTitle: "重试",
                     action: { retryToken += 1 },
-                    tint: DreamTheme.bentoBlue
+                    tint: StoryPalette.stateErrorTint
                 )
                 .padding(.horizontal, 24)
                 .padding(.top, 32)

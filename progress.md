@@ -17,11 +17,11 @@
 ## 5-Question Reboot Check
 | Question | Answer |
 |----------|--------|
-| Where am I? | S3 chat 聊天+会话列表+红角标 已执行完成(编译通过+只读探针+切泡 JS 对比+独立审计 PASS with minors[minors 已修复]),待主人真机验收 |
-| Where am I going? | 主人真机验收 S3 → S4 见面(重设计) → S5 同步通知 → S6 总审计验收 |
+| Where am I? | S3P1 故事书 UI 精修(奶油莫兰迪书架+目录磨玻璃卡片)已执行完成(clean 构建通过+独立审计 PASS,待主人真机验收) |
+| Where am I going? | 主人真机验收 S3P1 → S4 见面(重设计) → S5 同步通知 → S6 总审计验收 |
 | What's the goal? | 家园四页进 App,云端同套后端双向异步同步,提醒 App 直接收 |
-| What have I learned? | 见 findings.md;S1 补充:live moments API 可用、/api/actors master=6、images_json 为 JSON 字符串、DSH 沙箱构建需 derivedDataPath+disable-sandbox;S2 补充:/api/stories 实际返回 `{count,stories}` 信封、`chapter_count` 含 master_note 而 `chapter_by_chars` 只统计正文、章节 content 为真实换行、story 19=32 正文+6 纸条;S3 补充:chat API 基址=`homeFeedBaseURL+/chat`,无鉴权头,媒体 URL=基址+media_path(digest.avatar=`/media/avatars/<cid>.jpg`,voice=`/media/voice/*.opus.m4a` AAC 48k,out/in=`/media/out|in/*`),history 必带 mode=chat,poll 返回原始行含 meet 行(客户端按 _CHAT_WHERE 过滤且 since 按原始末行推进),err_seqs 为全量失败用户消息(meta.error),`/new` 返回 is_new 系统行,用户头像 `/media/avatars/user.jpg`(与 /api/config.avatar_user 一致) |
-| What have I done? | 见上方 Session 1/2/3/4 记录(S1 GaiaRoute/MomentsView/MomentsService;S2 StoryService/StoryView;S3 ChatService/ChatView+会话列表+聊天室+切泡/语音/图片/红角标;编译+只读探针+独立审计 PASS) |
+| What have I learned? | 见 findings.md;S1 补充:live moments API 可用、/api/actors master=6、images_json 为 JSON 字符串、DSH 沙箱构建需 derivedDataPath+disable-sandbox;S2 补充:/api/stories 实际返回 `{count,stories}` 信封、`chapter_count` 含 master_note 而 `chapter_by_chars` 只统计正文、章节 content 为真实换行、story 19=32 正文+6 纸条;S3 补充:chat API 基址=`homeFeedBaseURL+/chat`,无鉴权头,媒体 URL=基址+media_path(digest.avatar=`/media/avatars/<cid>.jpg`,voice=`/media/voice/*.opus.m4a` AAC 48k,out/in=`/media/out|in/*`),history 必带 mode=chat,poll 返回原始行含 meet 行(客户端按 _CHAT_WHERE 过滤且 since 按原始末行推进),err_seqs 为全量失败用户消息(meta.error),`/new` 返回 is_new 系统行,用户头像 `/media/avatars/user.jpg`(与 /api/config.avatar_user 一致);S3P1 补充:StoryView 纯视图层内建 StoryPalette(奶油画布 + 5 套莫兰迪封面色板,浅深成对动态色,按书架顺序分配/书名哈希兜底),目录/状态/加载卡统一 `.ultraThinMaterial` + 玻璃 tint/高光 + 双层柔和阴影 + continuous 大圆角无描边;封面墨字/进度条/徽标共享同封面 tone,WCAG 对比已实算(新配色均 ≥4.5:1) |
+| What have I done? | 见上方 Session 1/2/3/4/5 记录(S1 GaiaRoute/MomentsView/MomentsService;S2 StoryService/StoryView;S3 ChatService/ChatView+会话列表+聊天室+切泡/语音/图片/红角标;S3P1 StoryView 奶油莫兰迪配色+目录磨玻璃卡片 UI 精修;编译+只读探针+独立审计 PASS) |
 
 ## 2026-12-27(深夜)Session 1 续:主人拍板定稿
 - A1-A6 全落定(见 task_plan「主人拍板定稿」)
@@ -176,3 +176,34 @@
   - 未做:离线消息缓存、消息删除(DELETE/msg_del)、世界书、搜索、用户录音(主人边界明确不做)、长按菜单;任务书未要求
   - 审计附注性能项未改:切泡每次 body 重算(文本量小);列表返回时角标清除依赖 onAppear/15s 刷新(极端延迟≤15s);poll 失败静默保持上一 typing
   - 根目录 `S3_TASK.md` 已归档 docs/tasks/,根目录无任务书残留;本次**未 git commit**,HEAD 仍 `513df32`;`ios/.dsh-xcode/` 与 `s3_dsh.log`(.gitignore)为本地产物,统一提交勿纳入
+
+## 2026-12-28(早晨)Session 5:S3P1 故事书 UI 精修(奶油莫兰迪书架 + 目录磨玻璃卡片) 执行完成(DSH)
+- 执行人:DSH(DeepSeek harness);任务书:S3P1_UI_TASK.md;视觉指导:impeccable skill(context → reference/ios.md、craft-floor.md、polish.md、quieter.md,按 polish/quieter 精修路径);独立审计:子 agent 只读审计 **PASS with minors**(无 blocker/major;2 项低风险建议已修,复核 **PASS**)
+- 范围/红线:仅改 `ios/DreamLanding/Views/StoryView.swift` 视图层;未改 `StoryService.swift`/数据逻辑/API 调用/pbxproj/未新增文件/未 git commit(HEAD 仍 `e946ff0`);阅读器内页正文排版/背景/底栏保持;无障碍 identifier/label 全部保持等价
+- 视觉改动:
+  - **StoryPalette(文件内)**:奶油画布(#F7F2E8 / 深 #171512)+ 暖墨文字(#25221F / #F0EBE0、次级 #6A6156 / #BDB4A8)+ 3 个低饱和环境光晕(灰粉/灰蓝/燕麦)+ 磨玻璃 tint/highlight + 暖棕柔和阴影(浅 ambient 0.12 radius18 y10 + contact 0.06 radius3 y1.5;深 0.30/0.24);语义色独立常量(连载中灰绿、加载失败灰蓝、空态燕麦、中性主按钮暖棕/深色奶油反转)
+  - **封面 5 套莫兰迪色板**(灰粉/燕麦/灰绿/灰蓝/驼色,浅深成对动态色):按书架顺序分配、书名稳定哈希兜底;目录页封面/accent/继续按钮/章节徽标与书架同一本书色板一致;封面改「封面色墨字」(取代白字阴影)+ 封面色进度条 + 圆角 14 continuous,去掉白描边;书架卡片进度徽标/状态点/「目录」按钮用封面色芯片;标题/元信息两段式层级;网格 `adaptive(minimum: 132)`(手机 2 列,iPad 自适应多列;原 104–140)
+  - **目录页无边框磨玻璃卡片**:header(圆角 28)/章节行(圆角 22)/状态卡与加载卡(圆角 26)全部 `.ultraThinMaterial` + glassTint + 渐变高光 + 双层 soft shadow,移除全部显式描边;上次读到改为焦色实心章节号方块 + 芯片 + 轻微封面色 wash(不再用描边);meta 胶囊 `ViewThatFits` 窄屏自动换行;继续阅读按钮改为封面色深浅成对主按钮(不再是近黑胶囊)
+  - **共享 chrome**:顶栏返回胶囊、刷新/目录/Aa 圆形按钮改为磨玻璃 chrome 无描边,点击区 ≥44pt;状态卡重试按钮中性暖棕填充;阅读器仅共享顶栏 chrome 与章节标签强调色随封面色,正文排版/纸色/底栏未动
+- 验证:
+  - **编译**:`ios/` 下 `xcodebuild -project DreamLanding.xcodeproj -scheme DreamLanding -configuration Debug -destination "generic/platform=iOS Simulator" -derivedDataPath /tmp/dl_dd_s3p1 OTHER_SWIFT_FLAGS='$(inherited) -disable-sandbox' build` → **BUILD SUCCEEDED**(exit 0);全量构建 0 error、`StoryView.swift` **0 warning**;既有 warning 仅 `PickupCodeParser.swift`(3)、`ShiftOCRParser.swift`(3)、`SignalCollector.swift`(2)、`SettingsView.swift`(1) 共 9 条(双架构日志 37 行),与 S3 基线一致未新增;独立审计用全新 `/tmp/dl_dd_s3p1_audit` clean 复验 exit 0/BUILD SUCCEEDED/0 error/StoryView 0 warning,与 S3 基线逐文件一致
+  - **WCAG 对比度实算(脚本,非注释)**:画布 inkPrimary 浅 14.18/深 15.33;inkSecondary 浅 5.44/深 8.90;封面墨字浅 4.59–6.29/深 4.71–5.34;封面色芯片文字浅 4.87–5.29/深 5.20–5.63;accent on canvas/glass 浅 5.78–6.50/深 8.53–9.78;继续按钮/上次读到 浅 6.07–6.60/深 7.81–9.17;中性重试按钮 7.61/10.65;状态/空态图标 10.71/12.34(浅)、4.80/4.82(深);作者 bento 胶囊(沿用)浅 10.5–12.8/深 6.2–10.1;新配色均 ≥4.5:1
+  - **独立审计**:子 agent 只读审计 **PASS with minors**(无 blocker/major;核对仅 StoryView.swift 修改、StoryService/pbxproj 未改、无新增文件、逻辑/无障碍字符串集合一致、阅读器正文未动、全部验收点满足);审计 minor 处置:①深色阴影 opacity 0.42/0.34/0.42→0.30/0.24/0.32(贴合“opacity 低”)②语义色与封面索引解耦为独立常量 → 已修并复核 **PASS**(最终 `StoryView.swift` sha256 `c94ddb071b56b17fa22baca01b43c454a385014211a1a3b6890d84e34a614ddf`,clean 重建 exit 0/StoryView 0 warning);其余保留入遗留
+- **验收自检(S3P1_UI_TASK §2/§4)**:
+  - [x] 调用 impeccable skill 并按其 native iOS/craft-floor/polish/quieter 指导配色与层次
+  - [x] 书架:奶油底 + 灰粉/灰蓝/灰绿/燕麦/驼色低饱和近邻 5 色,深浅成对动态色;相邻书不同色板;进度徽标/最近更新/状态/目录按钮融入新色系
+  - [x] 目录:无边框 + `.ultraThinMaterial` 磨玻璃 + 双层柔和阴影 + continuous 大圆角;显式描边全部移除(上次读到改为无描边强调)
+  - [x] 深浅模式均校验对比度,无纯白纯黑硬对撞/高饱和/粗边框;阴影大而柔(浅色低 opacity,深色亦调低)
+  - [x] 纯 UI:仅 `ios/DreamLanding/Views/StoryView.swift` 视图层;数据逻辑/API/`StoryService.swift`/pbxproj 零改动
+  - [x] 阅读器内页正文排版/纸色/底栏不动(仅共享顶栏 chrome 与章节标签 accent 随封面色)
+  - [x] 编译 0 error、StoryView 0 warning(既有 warning 未新增);未 git commit
+  - [x] 独立子 agent 审计(初检 PASS with minors + 修复后复核 PASS);回写 progress.md/task_plan.md;任务书归档 docs/tasks/
+- **文件清单**:
+  - 修改 `ios/DreamLanding/Views/StoryView.swift`(仅视图层,~1666 行)
+  - 归档 `docs/tasks/S3P1_UI_TASK.md`(原根目录 S3P1_UI_TASK.md 移动归档)
+- **遗留问题/说明**:
+  - 真机视觉/交互验收待主人 Xcode ⌘R;本环境无 iOS Simulator 设备(`ios_sim_devices` devices=0,仅配对真机),未做运行时截图/实测;静态对比度实算 + clean 编译 + 独立审计通过
+  - 书架网格由原 104–140(手机 3 列)改为 `adaptive(minimum: 132)`(手机 2 列封面更大,Cover 更接近 Apple Books 比例;iPad 多列自适应);如需保持 3 列可单行调回
+  - 审计保留 minor(均非本轮引入或经评估可接受):①阅读器 `readerSecondary` 浅色 4.32:1 系 HEAD 既存,任务书要求阅读器内页本轮不动,留待后续单修;②320pt 假想宽下 3 位数章节底行略紧(列宽 136),iOS17 iPhone 最小 375pt(列宽 163.5)实际安全;③章节行每行 Material+双影与背景 3 个大 blur 的 GPU 开销需真机长列表滚动确认(LazyVStack 已缓解);④阅读器底栏上/下一章 40pt 点击高度为 HEAD 既存,本轮未动;⑤深色燕麦/驼色封面相近但书架顺序不相邻且满足低饱和和谐
+  - 作者胶囊色沿用 `DreamTheme` bento 色系(目录/阅读器一致),未改阅读器配色;封面白字改封面色墨字、进度条改封面色墨条;语义色已与封面索引解耦
+  - 本次**未 git commit**,HEAD 仍 `e946ff0`;根目录任务书已归档 docs/tasks/,根目录无任务书残留;`s3p1_dsh.log` 为本地过程日志(.gitignore),统一提交勿纳入
