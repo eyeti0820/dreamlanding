@@ -48,6 +48,13 @@ struct SettingsView: View {
     @State private var smsTestText = ""
     @State private var smsTestResult: String?
 
+    // WiFi SSID 定位加固（家 / 公司 WiFi 登记）
+    @State private var manualWiFiSSID = ""
+    @State private var manualWiFiKind: WiFiPlaceKind = .home
+    @State private var wifiBusy = false
+    @State private var wifiNotice: String?
+    @Environment(\.scenePhase) private var scenePhase
+
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
@@ -248,6 +255,112 @@ struct SettingsView: View {
                     }
 
                     Section {
+                        HStack(spacing: 8) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("当前连接的 WiFi")
+                                if wifiBusy {
+                                    ProgressView().controlSize(.small)
+                                } else {
+                                    Text(currentWiFiDisplayText)
+                                        .font(.caption)
+                                        .foregroundStyle(collector.currentWiFiSSID == nil ? DreamTheme.inkSecondary : DreamTheme.inkPrimary)
+                                        .lineLimit(1)
+                                        .truncationMode(.middle)
+                                }
+                            }
+                            Spacer(minLength: 8)
+                            Button {
+                                Task { await refreshWiFi(showNotice: true) }
+                            } label: {
+                                Label("刷新", systemImage: "arrow.clockwise")
+                                    .font(.caption)
+                            }
+                            .buttonStyle(.borderless)
+                            .disabled(wifiBusy)
+                        }
+                        HStack(spacing: 8) {
+                            Button("登记为家 WiFi") { Task { await registerCurrentWiFi(.home) } }
+                                .buttonStyle(.bordered)
+                                .disabled(collector.currentWiFiSSID == nil || wifiBusy)
+                            Button("登记为公司 WiFi") { Task { await registerCurrentWiFi(.company) } }
+                                .buttonStyle(.bordered)
+                                .disabled(collector.currentWiFiSSID == nil || wifiBusy)
+                            Spacer(minLength: 0)
+                        }
+                        if let wifiNotice {
+                            Text(wifiNotice)
+                                .font(.caption)
+                                .foregroundStyle(DreamTheme.inkSecondary)
+                        }
+                        if config.registeredWiFis.isEmpty {
+                            Text("还没有登记 WiFi，连接家里/公司 WiFi 后点上面按钮一键登记")
+                                .font(.caption)
+                                .foregroundStyle(DreamTheme.inkSecondary)
+                        }
+                        ForEach(config.registeredWiFis) { item in
+                            HStack(spacing: 8) {
+                                Image(systemName: item.kind.symbolName)
+                                    .foregroundStyle(DreamTheme.inkSecondary)
+                                Text(item.ssid)
+                                    .foregroundStyle(DreamTheme.inkPrimary)
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                                Spacer()
+                                Text(item.kind.label)
+                                    .font(.caption2.weight(.semibold))
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 3)
+                                    .background(Capsule().fill(DreamTheme.softSurface))
+                                    .foregroundStyle(DreamTheme.inkSecondary)
+                                Button(role: .destructive) {
+                                    removeWiFi(item)
+                                } label: {
+                                    Image(systemName: "trash")
+                                        .font(.caption)
+                                }
+                                .buttonStyle(.borderless)
+                                .accessibilityLabel("删除 \(item.ssid)")
+                            }
+                            .swipeActions(edge: .trailing) {
+                                Button(role: .destructive) {
+                                    removeWiFi(item)
+                                } label: {
+                                    Label("删除", systemImage: "trash")
+                                }
+                            }
+                        }
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("读不到当前 WiFi 时可手动输入添加：")
+                                .font(.caption)
+                                .foregroundStyle(DreamTheme.inkSecondary)
+                            HStack(spacing: 8) {
+                                TextField("WiFi 名称（SSID）", text: $manualWiFiSSID)
+                                    .textInputAutocapitalization(.never)
+                                    .autocorrectionDisabled()
+                                Picker("标签", selection: $manualWiFiKind) {
+                                    ForEach(WiFiPlaceKind.allCases) { kind in
+                                        Text(kind.label).tag(kind)
+                                    }
+                                }
+                                .pickerStyle(.segmented)
+                                .frame(width: 104)
+                            }
+                            Button {
+                                addManualWiFi()
+                            } label: {
+                                Label("添加已登记 WiFi", systemImage: "plus.circle.fill")
+                                    .font(.subheadline.weight(.semibold))
+                            }
+                            .buttonStyle(.borderless)
+                            .disabled(DreamConfigStore.normalizedSSID(manualWiFiSSID) == nil)
+                        }
+                    } header: {
+                        Text("家庭 WiFi / 公司 WiFi")
+                    } footer: {
+                        Text("判定优先级：已登记 WiFi（家 / 公司）> GPS 围栏。读到当前 WiFi 且已登记时直接按 WiFi 判定；读不到、未登记或使用蜂窝网络时自动回退 GPS 围栏原逻辑，不新增权限申请。")
+                    }
+
+                    Section {
                         if let stationError {
                             Text(stationError).font(.caption).foregroundStyle(.red)
                         }
@@ -391,8 +504,17 @@ struct SettingsView: View {
                 GaiaDestinationView(route: route)
             }
             .task {
+                await refreshWiFi()
                 await loadStations()
                 await loadSmsStatus()
+            }
+            .onChange(of: collector.locationStatus) { _, _ in
+                Task { await refreshWiFi() }
+            }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active {
+                    Task { await refreshWiFi() }
+                }
             }
             .sheet(isPresented: $showAddFenceSheet) {
                 NavigationStack {
@@ -577,6 +699,83 @@ struct SettingsView: View {
                 }
             }
         }
+    }
+
+    // MARK: - WiFi SSID 登记（家 / 公司）
+
+    private var currentWiFiDisplayText: String {
+        if let ssid = collector.currentWiFiSSID { return ssid }
+        switch collector.locationStatus {
+        case .authorizedAlways, .authorizedWhenInUse:
+            return "未读取到（未连接 WiFi / 非精确位置 / 系统限制）"
+        default:
+            return "未读取到（需定位授权）"
+        }
+    }
+
+    private enum WiFiRefreshOutcome {
+        case busy
+        case result(String?)
+    }
+
+    @MainActor
+    @discardableResult
+    private func refreshWiFi(showNotice: Bool = false) async -> WiFiRefreshOutcome {
+        guard !wifiBusy else { return .busy }
+        wifiBusy = true
+        let ssid = await collector.refreshCurrentWiFiSSID()
+        wifiBusy = false
+        if showNotice {
+            if let ssid {
+                wifiNotice = "已读取当前 WiFi：\(ssid)"
+            } else {
+                wifiNotice = "未读取到当前 WiFi（未连接 / 未授权定位 / 系统限制）"
+            }
+        }
+        return .result(ssid)
+    }
+
+    @MainActor
+    private func registerCurrentWiFi(_ kind: WiFiPlaceKind) async {
+        // 登记前强制重新读取一次，避免把缓存中的旧 SSID 一键登记；已有刷新在途则忽略本次点击
+        guard case .result(let freshSSID) = await refreshWiFi() else { return }
+        guard let ssid = freshSSID else {
+            wifiNotice = "当前未读取到 WiFi，可在下方手动输入添加"
+            return
+        }
+        let previous = config.wifiKind(for: ssid)
+        if let saved = config.registerWiFi(ssid: ssid, kind: kind) {
+            if let previous {
+                wifiNotice = previous == kind
+                    ? "「\(saved)」已登记为\(kind.label) WiFi"
+                    : "已将「\(saved)」更新为\(kind.label) WiFi"
+            } else {
+                wifiNotice = "已登记「\(saved)」为\(kind.label) WiFi"
+            }
+        } else {
+            wifiNotice = "WiFi 名称为空，登记失败"
+        }
+    }
+
+    private func addManualWiFi() {
+        let previous = config.wifiKind(for: manualWiFiSSID)
+        if let saved = config.registerWiFi(ssid: manualWiFiSSID, kind: manualWiFiKind) {
+            if let previous {
+                wifiNotice = previous == manualWiFiKind
+                    ? "「\(saved)」已登记为\(manualWiFiKind.label) WiFi"
+                    : "已将「\(saved)」更新为\(manualWiFiKind.label) WiFi"
+            } else {
+                wifiNotice = "已添加「\(saved)」为\(manualWiFiKind.label) WiFi"
+            }
+            manualWiFiSSID = ""
+        } else {
+            wifiNotice = "请输入有效的 WiFi 名称"
+        }
+    }
+
+    private func removeWiFi(_ item: RegisteredWiFi) {
+        config.removeWiFi(id: item.id)
+        wifiNotice = "已删除「\(item.ssid)」"
     }
 
     // MARK: - 驿站围栏（服务端）

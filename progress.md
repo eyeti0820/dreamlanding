@@ -207,3 +207,53 @@
   - 审计保留 minor(均非本轮引入或经评估可接受):①阅读器 `readerSecondary` 浅色 4.32:1 系 HEAD 既存,任务书要求阅读器内页本轮不动,留待后续单修;②320pt 假想宽下 3 位数章节底行略紧(列宽 136),iOS17 iPhone 最小 375pt(列宽 163.5)实际安全;③章节行每行 Material+双影与背景 3 个大 blur 的 GPU 开销需真机长列表滚动确认(LazyVStack 已缓解);④阅读器底栏上/下一章 40pt 点击高度为 HEAD 既存,本轮未动;⑤深色燕麦/驼色封面相近但书架顺序不相邻且满足低饱和和谐
   - 作者胶囊色沿用 `DreamTheme` bento 色系(目录/阅读器一致),未改阅读器配色;封面白字改封面色墨字、进度条改封面色墨条;语义色已与封面索引解耦
   - 本次**未 git commit**,HEAD 仍 `e946ff0`;根目录任务书已归档 docs/tasks/,根目录无任务书残留;`s3p1_dsh.log` 为本地过程日志(.gitignore),统一提交勿纳入
+
+## 2026-12-28 Session 6:S3P2 定位 WiFi-SSID 加固(SSID > GPS 围栏) 执行完成(DSH)
+- 执行人:DSH(DeepSeek harness);任务书:S3P2_TASK.md(已归档 `docs/tasks/`);独立审计:子 agent 只读审计 **PASS with minors**(初检)→ 修复 minor 后复核发现 M1 并发回归 FAIL → 改为“最新代次优先 + 返回最新结果” → 最终复核 **PASS with minors**(0 blocker / 0 major;已知 minor 不阻塞)
+- 范围/红线:仅改 5 个 App 文件(`DreamModels.swift` / `DreamConfigStore.swift` / `SignalCollector.swift` / `SettingsView.swift` / `DreamLanding.entitlements`);无新增文件,pbxproj 未改;`server/` 改动 0;上报 payload 结构不变;`*.bak_*` 未动;未新增运行时权限申请流程;未 git commit(HEAD 仍 `3a3db2d`)
+- 产出:
+  - **SSID 读取** `SignalCollector.swift`:`NEHotspotNetwork.fetchCurrent`(NetworkExtension,iOS 14+)。未用任务书字面的 `CNCopyCurrentNetworkInfo`:本机 Xcode 27.3 / SDK 27.3 `CaptiveNetwork.h` 明确 linked against iOS 19.0 SDK 或更新时恒返回 NULL 且已 `API_DEPRECATED_WITH_REPLACEMENT` 指向 `NEHotspotNetwork`;审计核对头文件确认替换合理必要。`DreamLanding.entitlements` 新增 `com.apple.developer.networking.wifi-info=true`(系统读取 SSID 必需能力,非权限弹窗流程;继续沿用现有定位授权)
+    - 前置检查 `canReadWiFiSSID`:仅 `authorizedAlways/authorizedWhenInUse` + `accuracyAuthorization == .fullAccuracy` 才调用,否则直接置 nil
+    - `WiFiSSIDReader`:1.0s 超时兜底 + `SSIDResumeGate`(NSLock)保证 `CheckedContinuation` 只 resume 一次;失败一律返回 nil,不抛错不弹窗
+    - 并发:`refreshCurrentWiFiSSID() async -> String?` 为“最新代次优先”:每次调用递增 generation 并替换 `wifiFetchTask`;被更新刷新抢占的调用循环等待最新任务,直到自己 awaited 的是最新代次才写缓存并返回该最新结果(含 nil)。`buildAndSendReport` 直接使用本次 `freshSSID` 传入 `resolvePlaceSemantic(ssid:)`,不依赖缓存;设置页登记用 `freshSSID` 返回值
+    - 读取时机:①`buildAndSendReport` 判定前 ②`startNetworkMonitor.pathUpdateHandler` 类型变化/WiFi 路径回调 ③`locationManagerDidChangeAuthorization` 授权/精度变化 ④设置页 `.task`/前台激活/定位状态变化/手动刷新
+  - **判定插层** `resolvePlaceSemantic(ssid:)`:已登记 SSID 命中优先于 GPS 围栏——`home` → 取启用 `isHome` 围栏名(空/无则「家」),`is_home=true`;`company` → 取启用且非家、`category=="company"` 或名称含「公司」的围栏名(无则「公司」),`is_home=false`;读不到/未登记/蜂窝/未授权/超时/无围栏等全部落回原 GPS 围栏逻辑(原循环与返回行为未改)
+  - **持久化** `DreamConfigStore.swift`:`@Published registeredWiFis: [RegisteredWiFi]`,`dl_registered_wifis` UserDefaults(App Group,JSON,沿用 fences 存法);`normalizedSSID` trim/空串判 nil;`registerWiFi` 去重并更新标签;`removeWiFi(id:)`;`wifiKind(for:)`;加载用 `LossyRegisteredWiFi` 逐条容错 + 规范化去重
+  - **模型** `DreamModels.swift`:`WiFiPlaceKind`(home/company,label/symbolName)、`RegisteredWiFi`(id/ssid/kind;kind 严格 decode,缺/未知抛错由 store 逐条丢弃,不再默认 `.home`);`FencePlace.category` 注释补 `"company"`
+  - **设置 UI** `SettingsView.swift`「家庭 WiFi / 公司 WiFi」区:当前连接 WiFi 名实时显示(`collector.currentWiFiSSID`,nil 含原因文案)+ 刷新按钮;「登记为家 WiFi」「登记为公司 WiFi」一键按钮(nil/busy 禁用,登记前强制 fresh fetch,已有刷新在途忽略,提示区分新增/已登记/更新);已登记列表(SSID + 家/公司图标与胶囊标签,trash 点按删除 + 左滑删除);底部手动输入兜底(TextField + 分段标签 + 添加按钮,空输入禁用);`.task` 先刷新 WiFi 再加载驿站/短信,不阻塞于网络请求
+- 降级分支穷举(审计逐条核对):
+  - 定位未授权/notDetermined/denied/restricted → `canReadWiFiSSID` false → nil → GPS;不调用系统 API、不弹窗
+  - 仅模糊位置(reducedAccuracy) → 同上
+  - 蜂窝/离线/无 WiFi/缺 entitlement/模拟器/系统限制 → 系统回调 nil;超时 → 1s 后 gate resume nil → GPS
+  - 空 SSID / 纯空白 → `normalizedSSID` nil → GPS
+  - 重复回调/回调与超时竞态 → gate 锁保证单次 resume,无崩溃
+  - 并发刷新抢占 → 所有调用方收敛到最新代次结果;上报/登记不使用旧缓存,不会因旧结果误判
+  - 未登记 SSID / 列表为空 / 整体解码失败 → `wifiKind` nil → GPS;单条坏 kind 被丢弃保留其余
+  - 无定位但 SSID 命中家/公司 → 按 SSID 成功返回(家/公司语义);SSID 不命中且无定位 → 原 `("no_data","未定位",false)`
+  - 读取失败/超时最多给上报增加 ≤1s 等待(await 不阻塞主线程),不抛错不弹窗
+- 验证:
+  - **编译**:`xcodebuild -project DreamLanding.xcodeproj -scheme DreamLanding -configuration Debug -destination "generic/platform=iOS Simulator" -derivedDataPath /tmp/dl_dd_s3p2_final2 OTHER_SWIFT_FLAGS='$(inherited) -disable-sandbox' clean build` → **BUILD SUCCEEDED**(exit 0,0 error);改动文件 0 新增 warning;既有 warning 仅 `PickupCodeParser.swift`(3)、`ShiftOCRParser.swift`(3)、`SignalCollector.swift`(2 处既有行,行号因新增平移至 584/812)、`SettingsView.swift` Map(1) 共 9 条(双架构日志 18 行),与基线一致;独立审计 clean 构建 `/tmp/dl_dd_s3p2_audit_r3` 同样成功且新增 warning 0
+  - **静态/探针**:`git diff` 确认 `ReportEnvelope`/`signals`/`location.place` 字段零变化(payload 无 SSID 字段);`server/` 零改动;`git diff` 无新增 `requestAuthorization` 等权限申请;`plutil -lint` entitlements/Info.plist OK;`otool -L`/`nm` 确认链接 `NetworkExtension.framework` 且引用 `NEHotspotNetwork`;用实际 `DreamModels.swift` + `swiftc` 探针验证 Codable 回环、未知/缺失 kind 抛错、lossy 逐条丢弃保留好条目 PASS;并发状态机探针(复刻 generation + wifiFetchTask 循环)4 场景(旧慢请求不覆盖新结果、最新代次胜出、串行刷新、5 并发全收敛)全 PASS
+  - **独立审计**:初检 PASS with minors(0 blocker/0 major);按 M1-M7/N1/N3/N5 修复后复核发现 M1 代次丢弃新鲜结果回归(FAIL)→ 改为最新代次优先并让上报/登记直接使用返回值 → 最终复核 **PASS with minors**(核对上报路径无缓存读取、登记用返回值、死循环/终止性/canRead=false 快速分支、三条红线全满足、仓库边界干净)
+  - **未做运行时验证**:模拟器无法验证真实 WiFi SSID 读取(任务书明确),本切片仅静态审查 + 编译 + 模型/状态机探针;未声称读取成功
+- **验收自检(S3P2_TASK §2/§3)**:
+  - [x] SSID 读取(官方替代 API + 现有定位授权前置 + 全失败分支优雅降级 GPS,不报错/不弹窗/不阻塞)
+  - [x] 判定优先级 SSID > GPS;家 WiFi 取 isHome 围栏名/无则「家」;公司 WiFi 取公司围栏名/无则「公司」;其他走原 GPS 逻辑
+  - [x] 上报 payload 结构不变(不加字段),服务端零改动
+  - [x] SettingsView「家庭 WiFi / 公司 WiFi」管理区:当前 WiFi 实时读、两个一键登记按钮、已登记列表(SSID+家/公司标签,左滑/点按删除)、手动输入兜底
+  - [x] DreamConfigStore UserDefaults 持久化 + DreamModels 新模型;无新增文件/pbxproj 未改
+  - [x] 编译 0 error、0 新增 warning;未 git commit
+  - [x] 独立子 agent 审计 + 复核 PASS;回写 progress.md/task_plan.md;任务书归档 docs/tasks/
+- **文件清单**:
+  - 修改 `ios/DreamLanding/Models/DreamModels.swift`
+  - 修改 `ios/DreamLanding/Services/DreamConfigStore.swift`
+  - 修改 `ios/DreamLanding/Services/SignalCollector.swift`
+  - 修改 `ios/DreamLanding/Views/SettingsView.swift`
+  - 修改 `ios/DreamLanding/DreamLanding.entitlements`
+  - 归档 `docs/tasks/S3P2_TASK.md`(原根目录 S3P2_TASK.md 移动归档)
+- **遗留问题/说明**:
+  - 真机验收待主人:①Apple Developer 需确认 App ID `com.potato.dl2027` / 描述文件启用 Access WiFi Information 能力(否则真机读不到 SSID,按设计回落 GPS;模拟器无法验证 profile)②连接家/公司 WiFi + 精确位置授权,确认设置页显示 SSID、一键登记生效、上报 `location.place` 语义/is_home 正确 ③切换蜂窝/关闭 WiFi/拒绝或模糊定位/删除列表/未登记 WiFi 验证回落 GPS 且不弹窗不崩溃 ④后台触发(显著位置变化/围栏/前台恢复)下 `fetchCurrent` 取不到时表现为 GPS 回退
+  - 未使用任务书字面 `CNCopyCurrentNetworkInfo`:Xcode 27.3 SDK 下对 linked iOS 19+ 恒返 NULL 且已废弃,改用官方 replacement `NEHotspotNetwork.fetchCurrent`(审计确认合理必要);`com.apple.developer.networking.wifi-info` 属能力声明非权限申请流程
+  - 公司围栏无显式 isCompany 字段/写入方:按 `category=="company"` 或非家名称含「公司」识别,均不命中返回通用「公司」;`is_home` 判定安全(home=true/company=false),仅 `place_name` 可能选偏;后续可加显式公司标记
+  - 已知非阻断项:位置更新(`didUpdateLocations`)刷新 `currentPlaceLabel` 仍读缓存(display-only,不影响上报/登记);`didUpdateLocations` 等显示可能短暂滞后于刷新;`refreshCurrentWiFiSSID` 为 latest-wins 非单飞,持续刷新风暴下等待者后移(无自触发环,触发源有限流);`WiFiSSIDReader` 每次调用保留 1s 超时闭包(无实质泄漏);设置页两行 WiFi 布局窄屏运行态待真机确认
+  - 本次**未 git commit**,HEAD 仍 `3a3db2d`;根目录任务书已归档 `docs/tasks/`,根目录无任务书残留;`s3p2_dsh.log` 为本地过程日志(.gitignore),统一提交勿纳入

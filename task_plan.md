@@ -7,7 +7,7 @@
 把家园「朋友圈/我们的故事」与「chat 聊天/见面」做进 DreamLanding iOS App(SwiftUI 原生),**对齐现有已上线功能、后端零改动**,与云端同一套库双向异步同步(微信/飞书式),消息提醒 App 直接收。
 
 ## Current Phase
-**S1 导航骨架+朋友圈 + S2 故事书架+阅读器 + S3 chat 聊天 + S3P1 故事书 UI 精修 已完成(独立审计 PASS,待主人真机验收);下一片 S4 见面(重设计)**
+**S1 导航骨架+朋友圈 + S2 故事书架+阅读器 + S3 chat 聊天 + S3P1 故事书 UI 精修 + S3P2 定位 WiFi-SSID 加固 已完成(独立审计/复核 PASS with minors,待主人真机验收);下一片 S4 见面(重设计)**
 
 ## 主人拍板定稿(2026-12-27)
 - A1 架构:**全原生 SwiftUI**
@@ -54,6 +54,14 @@
 - 共享顶栏/图标按钮改磨玻璃 chrome(44pt 点击区);阅读器内页正文排版/纸色/底栏未动(仅共享顶栏 chrome 与章节标签 accent 随封面色)
 - 仅改 `ios/DreamLanding/Views/StoryView.swift` 视图层;StoryService.swift/数据逻辑/API/pbxproj 零改动;未新增文件;未 git commit(HEAD 仍 `e946ff0`)
 - **Status:** done (2026-12-28 早晨;DSH 执行完毕;impeccable skill 指导 + xcodebuild clean 构建 0 error/StoryView 0 warning(既有 9 条 warning 未新增)+ WCAG 对比度实算新配色全 ≥4.5:1 + 子 agent 独立审计 **PASS with minors**(无 blocker/major;2 项低风险建议已修并复核 PASS,余项入 progress 遗留);本环境无模拟器未做运行时截图,真机验收待主人)
+
+### S3P2: 定位 WiFi-SSID 加固(SSID > GPS 围栏) 【done】
+- 任务书 `S3P2_TASK.md`(已归档 `docs/tasks/`);定位漂移修复切片(仅 App 端,服务端零改动)
+- `SignalCollector`: `NEHotspotNetwork.fetchCurrent` 读当前 SSID(Xcode 27 SDK 下 `CNCopyCurrentNetworkInfo` 恒 NULL 且已废弃,改用官方替代;1s 超时 + 一次性 resume 兜底;沿用现有定位授权,`DreamLanding.entitlements` 增 `com.apple.developer.networking.wifi-info` 能力;无新增权限申请流程);读取时机=每次 `buildAndSendReport` 判定前 + `pathUpdateHandler` 网络变化 + 授权变化 + 设置页刷新;并发采用最新代次优先并返回最新结果(上报/登记直接使用 fresh 值,不依赖缓存)
+- `resolvePlaceSemantic`: 已登记 SSID(家/公司)优先于 GPS 围栏;家取启用 isHome 围栏名(否则「家」),公司取公司围栏名(否则「公司」);读不到/未登记/蜂窝/未授权/超时/无围栏等全部原样回退 GPS 原逻辑;上报 payload 结构不变(无新增字段)
+- `DreamConfigStore` + `DreamModels`: `WiFiPlaceKind`/`RegisteredWiFi`,`dl_registered_wifis` UserDefaults JSON 持久化;逐条容错解码(未知 kind 丢弃)+ 规范化去重/更新标签
+- `SettingsView` 新增「家庭 WiFi / 公司 WiFi」区: 当前 WiFi 实时名 + 刷新、登记为家/公司 WiFi 一键按钮(登记前强制 fresh fetch)、已登记列表(SSID+标签,左滑/点按删除)、手动输入 SSID + 标签添加
+- **Status:** done (2026-12-28;DSH 执行完毕;改 DreamModels/DreamConfigStore/SignalCollector/SettingsView/DreamLanding.entitlements,无新增文件/pbxproj 未改;clean 编译 0 error/0 新增 warning + 模型/并发状态机探针 PASS + 子 agent 独立审计 **PASS with minors**(初检) → minor 修复 → 复核 M1 并发回归 FAIL → 改最新代次优先+返回值 → 最终复核 **PASS with minors**;SSID 实际读取无法在模拟器验证,真机验收待主人;未 git commit,HEAD 仍 `3a3db2d`)
 
 ### S4: 见面(重设计) 【pending】
 - 苹果磨玻璃卡片+奶油马卡龙点缀+系统字体,功能对齐现有 meet 模式

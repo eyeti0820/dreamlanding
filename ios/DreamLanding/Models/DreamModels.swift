@@ -397,7 +397,7 @@ struct FencePlace: Codable, Identifiable, Hashable {
     var radiusMeters: Double
     var isHome: Bool
     var city: String? = nil
-    var category: String? = nil // "home" | "custom"
+    var category: String? = nil // "home" | "company" | "custom"
     var enabled: Bool = true
     var priority: Int = 1 // 2=高频常驻, 1=普通
 
@@ -441,6 +441,56 @@ struct FencePlace: Codable, Identifiable, Hashable {
         category = try c.decodeIfPresent(String.self, forKey: .category)
         enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
         priority = try c.decodeIfPresent(Int.self, forKey: .priority) ?? (isHome ? 2 : 1)
+    }
+}
+
+// MARK: - WiFi SSID 定位加固（家 / 公司 WiFi 登记）
+
+/// 已登记 WiFi 的用途标签：家 / 公司
+enum WiFiPlaceKind: String, Codable, CaseIterable, Identifiable {
+    case home
+    case company
+
+    var id: String { rawValue }
+
+    /// 展示标签
+    var label: String {
+        switch self {
+        case .home: return "家"
+        case .company: return "公司"
+        }
+    }
+
+    var symbolName: String {
+        switch self {
+        case .home: return "house.fill"
+        case .company: return "building.2.fill"
+        }
+    }
+}
+
+/// 已登记的 WiFi（SSID → 家/公司语义），由 DreamConfigStore 持久化在本地
+struct RegisteredWiFi: Codable, Identifiable, Hashable {
+    var id: UUID = UUID()
+    var ssid: String
+    var kind: WiFiPlaceKind
+
+    init(id: UUID = UUID(), ssid: String, kind: WiFiPlaceKind) {
+        self.id = id
+        self.ssid = ssid
+        self.kind = kind
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, ssid, kind
+    }
+
+    // 容错解码：缺 id 补齐；kind 缺失/未知直接抛出，由 DreamConfigStore 逐条丢弃（回落 GPS 而非误判 .home）
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        ssid = try c.decodeIfPresent(String.self, forKey: .ssid) ?? ""
+        kind = try c.decode(WiFiPlaceKind.self, forKey: .kind)
     }
 }
 
