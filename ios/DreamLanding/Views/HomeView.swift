@@ -87,7 +87,7 @@ struct HomeView: View {
                 .padding(.top, 6)
                 .padding(.bottom, 24)
             }
-            .background(DreamTheme.paperBackground.ignoresSafeArea())
+            .background(DreamTheme.homePaperBackground.ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: HomeRoute.self) { r in
                 switch r {
@@ -146,7 +146,7 @@ struct HomeView: View {
             .padding(.vertical, 6)
             .background(
                 Capsule()
-                    .fill(isHomePlaceFixed ? DreamTheme.pillDarkBg : DreamTheme.cardBackground)
+                    .fill(isHomePlaceFixed ? DreamTheme.pillDarkBg : DreamTheme.creamSurface)
             )
             .overlay(
                 Capsule()
@@ -186,7 +186,7 @@ struct HomeView: View {
                     }
                 }
                 .frame(width: 40, height: 40)
-                .background(DreamTheme.cardBackground)
+                .background(DreamTheme.creamSurface)
                 .clipShape(Circle())
                 .overlay(Circle().stroke(DreamTheme.inkBorder, lineWidth: 1))
             }

@@ -545,3 +545,16 @@
 - **文件清单**:修改 `DreamTheme.swift`、`StoryView.swift`;新增 `docs/tasks/S9_TASK.md`、`S9_DONE.md`;`progress.md`(本段)+`task_plan.md`(S9 段+Current Phase)+`docs/CHECKLIST.md`(阶段 G 视觉复验+F2 表行)
 - **清理**:`_dsh_work/`(备份/构建日志/报告)+`/tmp/dl_dd_s9`+`/tmp/s9_*.log` 全清;统一 commit(见 git log S9 条目)
 - **遗留/待办**:主人真机复验按 `docs/CHECKLIST.md` 阶段 G(G1 底色白净+卡片浮起 / G2 dark 回归 / G3 阅读排版宽松);xcodebuild 模板参数(`-disable-sandbox` 非自身选项,须 `OTHER_SWIFT_FLAGS` 传递)已记入本段供后续任务书参考
+
+
+## 2026-12-28 Session 14:S10 主页底色纯白+其他页底回米白#F6F3EC(最终方案) 执行完成(DSH)
+- 执行人:DSH(headless);任务书:`docs/tasks/S10_TASK.md`(保持原位);梅菲斯特亲自抽查(diff 6 处全对/dark 零改动)+独立子 agent 全新 session 只读审计:**AUDIT PASS(0 Blocker/0 Major/1 Minor=任务书"16 处白胶囊"笔误实为 15 处,执行零触碰已注记)**
+- 起因:主人 S9 真机验收故事排版 OK 但底色仍偏黄(护眼模式加成),三问拍板最终方案:**主页底纯白**(画廊白墙衬满屏彩卡)+**其他页底回米白 #F6F3EC**(S9 前主人认可值,白卡浮底层次恢复;连带抽屉 tab 行/排班贴底白卡/天气白卡层次全恢复,零额外改动)+**主页贴底 chip/刷新钮米白**
+- 产出(2 文件,+7/-5,彩卡/白卡/白胶囊/ChatView/StoryView/dark 全零改动):
+  - `DreamTheme.swift`:`paperBackground` light 回 `0.965/0.953/0.925 #F6F3EC`;新增 `homePaperBackground`(light 纯白/dark=现值)与 `creamSurface`(light #F6F3EC/dark=现值)两 token
+  - `HomeView.swift`:根底色 L90 换 `homePaperBackground`;「在家」chip+刷新按钮换 `creamSurface`
+- 验证:clean build(`OTHER_SWIFT_FLAGS='$(inherited) -disable-sandbox'`+`-derivedDataPath /tmp/dl_dd_s10`)BUILD SUCCEEDED 0 error,warning=9 条/架构×2 既有基线(两改动文件 0 warning);旧值 grep 0 残留;dark 分支 22+2 条逐行字节级复核(原 22 条 byte-identical+新增 2 条 dark 值照抄现值);B4 三处(L230/L1016/L1022)白胶囊确认全在彩卡容器内零触碰
+- 彩卡不动判据:彩卡三重边界(彩色主体+inkBorder 描边+双影 ambient r18/contact r3)在纯白底上无白斑风险(旧"白斑"语境=反转方案卡暗纸亮,现方案不存在);如真机仍嫌彩卡不够浮,留 S11 一行调阴影参数
+- **文件清单**:修改 `DreamTheme.swift`、`HomeView.swift`;新增 `docs/tasks/S10_TASK.md`、`S10_DONE.md`;`progress.md`(本段)+`task_plan.md`(S10 段)+`docs/CHECKLIST.md`(阶段 G 改写为 S10 复验版)
+- **清理**:`_dsh_work/`(备份/构建日志/执行+审计报告)+`/tmp/dl_dd_s10`+`/tmp/dsh_s10*.log` 全清;统一 commit(见 git log S10 条目)
+- **遗留/待办**:主人真机复验按 `docs/CHECKLIST.md` 阶段 G(G1 主页纯白+其他页米白+chip 清晰 / G2 dark 回归零变化)

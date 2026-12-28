@@ -5,7 +5,19 @@ enum DreamTheme {
     static let paperBackground = Color(UIColor { traits in
         traits.userInterfaceStyle == .dark
             ? UIColor(red: 0.11, green: 0.105, blue: 0.10, alpha: 1.0) // #1C1B19
-            : UIColor(red: 0.980, green: 0.973, blue: 0.961, alpha: 1.0) // #FAF8F5 微暖白底(黄度b*3.7→1.7)
+            : UIColor(red: 0.965, green: 0.953, blue: 0.925, alpha: 1.0) // #F6F3EC 米白底(S10回原,主页除外)
+    })
+
+    static let homePaperBackground = Color(UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 0.11, green: 0.105, blue: 0.10, alpha: 1.0) // dark=与paperBackground一致(暗色零变化)
+            : UIColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0) // #FFFFFF 主页画廊白墙(S10)
+    })
+
+    static let creamSurface = Color(UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 0.16, green: 0.155, blue: 0.145, alpha: 1.0) // dark=与cardBackground一致(暗色零变化)
+            : UIColor(red: 0.965, green: 0.953, blue: 0.925, alpha: 1.0) // #F6F3EC 主页贴底chip/按钮米白(S10)
     })
 
     static let cardBackground = Color(UIColor { traits in

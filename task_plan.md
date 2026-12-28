@@ -112,6 +112,13 @@
 - **验证**:clean build BUILD SUCCEEDED(0 error,warning=9 条基线);旧色值 grep 0 残留;审计 AUDIT PASS(0B/0M/2Minor:任务书 A4 旧值笔误 0.949 应为 0.957,已按 HEAD 实际值处理+注记);构建模板:xcodebuild 须 `OTHER_SWIFT_FLAGS='$(inherited) -disable-sandbox'`+独立 `-derivedDataPath`
 - **Status:** done (2026-12-28;DSH 执行完毕;亲自抽查+独立审计 PASS;已统一 commit;真机复验待主人按 CHECKLIST 阶段 G)
 
+
+### S10: 主页底色纯白+其他页底回米白#F6F3EC(最终方案) 【done】
+- 任务书 `S10_TASK.md`(保持原位 `docs/tasks/`);起因=主人真机反馈底色仍偏黄(护眼加成),三问拍板:主页底纯白/其他页底回 S9 前米白 #F6F3EC/主页贴底 chip+刷新钮米白;彩卡/白卡/白胶囊/ChatView/StoryView/dark 全零改动;2 文件 +7/-5
+- 改动:`DreamTheme.swift` `paperBackground` light 回 #F6F3EC+新增 `homePaperBackground`(纯白)/`creamSurface`(米白)双 token(dark 照抄现值);`HomeView.swift` L90/L149/L189 三处换引用
+- 验证:clean build 0 error/warning 基线 9×2;dark 字节级复核(原 22 条 byte-identical+新增 2 条照抄现值);独立审计 **PASS(0B/0M/1Minor=任务书白胶囊计数笔误,零触碰)**;彩卡三重边界(彩色主体+inkBorder+双影)纯白底无白斑,仍嫌弱留 S11 一行调阴影
+- **Status:** done (2026-12-28;DSH 执行完毕;亲自抽查+独立审计 PASS;已统一 commit;真机复验待主人按 CHECKLIST 阶段 G)
+
 ## DSH 执行规范(来自 dsh_xcode_sop)
 - 插件:~/.dsh/profiles/{web,headless}/node_modules/@zseven-w/dsh-xcode/(已 patch 两处,⚠npm reinstall 会抹 patch)
 - 前置:**Xcode 开着 DreamLanding 工程**;插件桥已信任零弹窗
