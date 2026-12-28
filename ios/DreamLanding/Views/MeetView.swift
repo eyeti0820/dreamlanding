@@ -1847,7 +1847,11 @@ final class MeetRoomViewModel: ObservableObject {
                     hasMoreHistory = false
                     break
                 }
-                if accumulated.contains(where: { $0.isVisibleInMeet }) {
+                // 仅把“未渲染过的新可见行”视为命中：缓存合并后旧缓存行可能已渲染，
+                // 若把它们当命中会提前结束，导致翻到缓存边界时第一次上滑空翻无新行。
+                if accumulated.contains(where: {
+                    $0.isVisibleInMeet && $0.seq > 0 && !renderedSeqs.contains($0.seq)
+                }) {
                     hasMoreHistory = cursor > 1
                     break
                 }

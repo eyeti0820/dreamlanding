@@ -7,7 +7,7 @@
 把家园「朋友圈/我们的故事」与「chat 聊天/见面」做进 DreamLanding iOS App(SwiftUI 原生),**对齐现有已上线功能、后端零改动**,与云端同一套库双向异步同步(微信/飞书式),消息提醒 App 直接收。
 
 ## Current Phase
-**S1 导航骨架+朋友圈 + S2 故事书架+阅读器 + S3 chat 聊天 + S3P1 故事书 UI 精修 + S3P2 定位 WiFi-SSID 加固 + S4 见面(全新 UI)+聊天背景只读渲染 + S4.5 四模块轻量本地缓存 + S5 同步+通知集成 已完成(独立审计 PASS,待主人真机验收);下一片 S6 总审计+真机验收**
+**S1–S6 全部 done**(S1 导航骨架+朋友圈、S2 故事书架+阅读器、S3 chat 聊天、S3P1 故事书 UI 精修、S3P2 定位 WiFi-SSID 加固、S4 见面+聊天背景只读渲染、S4.5 四模块轻量本地缓存、S5 同步+通知集成、S6 总审计+真机验收清单);各片独立审计完成;**主人真机验收待按 `docs/CHECKLIST.md` 执行**(⌘R),随后由梅菲斯特统一收尾 commit。
 
 ## 主人拍板定稿(2026-12-27)
 - A1 架构:**全原生 SwiftUI**
@@ -85,11 +85,12 @@
 - 验证:clean build `/tmp/dl_dd_s5` BUILD SUCCEEDED(0 error,新/改文件 0 warning,既有 9 类 warning 不变);AppRouter 探针 28/28、模型/缓存探针 9/9、调度器状态机探针(真实源文件+stub)27/27;独立子 agent 审计初检 FAIL(1 Major + 8 Minor(含故事签名兼容建议),无 Blocker) → 修复 → 复核 **PASS**(无 Blocker/Major;n1/n2 再修);无模拟器运行时,真机验收待主人
 - **Status:** done (2026-12-28;DSH 执行完毕;独立审计复核 PASS;未实弹 POST;未 git commit;真机验收待主人)
 
-### S6: 总审计+真机验收 【pending】
-- 每片:DSH 产出→**DSH 调子 agent 独立审计**(对照验收标准)→回写三件套
-- 编译验证:xcodebuild CODE_SIGNING_ALLOWED=NO(见 findings §1)
-- 主人真机 Xcode ⌘R 验收
-- **Status:** pending
+### S6: 总审计+真机验收清单 【done】
+- 任务书 `S6_TASK.md`(已归档 `docs/tasks/S6_TASK.md`);只读审计+文档为主、不改新功能;产出新增 `docs/CHECKLIST.md`(440 行,晚上回家场景流 A–F:每项操作+预期+失败症状+处置,含 wifi-info 签名风险/降级预案、无 APNs 边界、权限口径、deep_link 各目标、小说最近3章、红点基线);仅 1 处极小缝补丁 `ios/DreamLanding/Views/MeetView.swift:1850-1857`(Meet loadEarlier 缓存边界空翻条件收紧,progress 单列“缝修复”);未 git commit(HEAD 仍 `782e614`);`server/` 工作区 0 改动、S6 0 POST 实弹;未改 Info.plist/entitlements/pbxproj
+- **接缝矩阵 8 项**(S3P2×S5 秒同步 / S4.5 缓存×S5 轮询 / S4 bg×CacheStore / MeetView×AppRouter / 通知×已读基线 / 通知权限时序 / 缓存 trim×分页 / 数据一致性):全部 PASS;实测探针 SchedulerProbe 19/19、AppRouterProbe 36/36、CacheProbe 17/17、ReadProbe 9/9 + Meet 分页模拟(原版空翻→修后 2 页取到旧行);静态证据与低风险观察见 progress.md Session 10
+- **红线终检(硬验证)**:`git diff ef22a55..HEAD -- server/` **非空(字面 FAIL)**——唯一来源为 S1 前既有 commit `3bfda48`(2026-12-27 14:31,五角色轮值 duty_name);`git diff 3bfda48..HEAD -- server/`/`9e83dd3..HEAD -- server/`/工作区均 0 行 → **S1–S6 服务端零改动成立**,基线口径待主人/梅菲斯特裁决(未回滚);全仓可达 POST 均为 S1–S4 既有产品写功能 + S1 前既有自动 report/sleep signal,S6 新增 0/实弹 0;无 APNs/p8/deviceToken/aps-environment;无 `*.bak_*` 被跟踪;pbxproj 34/34 app Swift + 5/5 widget 注册完整
+- **验证**:补丁后 `/tmp/dl_dd_s6` clean build → **BUILD SUCCEEDED**(0 error,0 新增 warning;36 行/9 条既有基线);独立子 agent 交叉复核(审计的审计):**0 Blocker;1 已修复 Major(Meet 缓存边界空翻,修后复核安全 PASS);1 项字面红线 FAIL(来源 S1 前 commit);其余 PASS + 低风险观察**
+- **Status:** done (2026-12-28;DSH 执行完毕;独立交叉复核 0 Blocker;未实弹 POST;未 git commit;主人真机验收待按 `docs/CHECKLIST.md` 执行)
 
 ## DSH 执行规范(来自 dsh_xcode_sop)
 - 插件:~/.dsh/profiles/{web,headless}/node_modules/@zseven-w/dsh-xcode/(已 patch 两处,⚠npm reinstall 会抹 patch)
@@ -103,3 +104,10 @@
 - App Group=group.com.example.dreamlanding;bundle com.potato.dl2027(+widget);team 5D739X756Z Automatic
 - 家园 server+chatapp 无鉴权(tailscale);App 自有服务 8795/8796 要 Bearer(DreamConfigStore)
 - 后端零改动红线:任何「后端缺端点→补一个」的想法都违反拍板,发现缺口先报主人
+
+## 全片总结(S1–S6)
+- **交付范围**:DreamLanding iOS 原生 SwiftUI 收编家园四页 + 定位/缓存/同步/通知体系:①S1 朋友圈(仿微信 feed/发帖/评论/点赞/九宫格/分页)+四页导航骨架;②S2 故事书架/目录/阅读器(微信读书风+进度记忆+莫兰迪 UI 精修 S3P1);③S3 chat 聊天(会话列表/红角标/切泡/语音播放/图片/翻页/乐观发送,新增 ChatService/ChatView);④S3P2 定位 WiFi-SSID 加固(`NEHotspotNetwork.fetchCurrent`,SSID>GPS 围栏+一键登记+手动兜底+优雅回退,GPS 偏差修复);⑤S4 见面模式全新磨玻璃/马卡龙 UI(五角色色+旁白/台词双样式+场景两级级联+便签+mode 状态机/残留对账/双流隔离)+聊天背景只读渲染共享磁盘缓存;⑥S4.5 统一 CacheStore 四模块 JSON 窗口缓存(chat/meet 30、朋友圈 30、小说最近 3 章,先显后刷/断网回看/损坏静默重建);⑦S5 SyncScheduler 秒同步+前台 2.5s/15s 快慢档+后台真停+本地未读通知(角色名+条数、去重、权限门卫)+AppRouter deep_link 冷热启 App 内直达;⑧S6 接缝总审计+红线终检+`docs/CHECKLIST.md` 主人真机验收清单+1 处 Meet 缓存边界翻页极小缝修复。
+- **新增服务/视图文件**:GaiaNavigation、MomentsService/View、StoryService/View、ChatService/View、MeetService/View、CacheStore、SyncScheduler、NotificationCoordinator、AppRouter;模型扩展 DreamModels;pbxproj 手工注册完整(34 app Swift + 5 widget)。除 App 写入既有后端 API 外,`server/` 自 S1 起零改动(既有 `3bfda48` duty_name 为 S1 前历史 commit,见 S6 红线说明)。
+- **验证体系**:每片 clean build(`/tmp/dl_dd_s*`)+ 只读 API/本地探针 + 独立子 agent 只读审计(初检→修复→复核);S6 汇总矩阵 8 项全部有探针/静态链路证据(Scheduler 19/19、AppRouter 36/36、Cache 17/17、Read 9/9、Meet 分页模拟),最终 clean build 0 error/0 新 warning;全程未实弹服务端写 POST(S1–S6 真实写入留主人真机验收)。
+- **诚实边界(详见 docs/CHECKLIST.md F1)**:本地通知无 APNs——仅 App 前台发现未读时投递,被杀/后台期间不主动发现/通知;聊天锁屏文案仅角色名+未读数(HomeFeed 既有通知仍含摘要);Meet 语音仅占位、用户不能发图/录音;媒体不落盘(断网仅 JSON 文字/CDN 图占位);ChatList/MeetHome digest 不缓存;`dreamlanding://meet` 仅到见面首页不直达房间;`settings`/`meet` 无内置通知 deep_link;Meet 不推进聊天已读;S6 红线字面 `ef22a55..HEAD -- server/` 因 S1 前 `3bfda48` 非空(待主人/梅菲斯特裁决基线)。
+- **收尾状态**:HEAD `782e614` 未 commit;S6 工作区改动=`docs/CHECKLIST.md`(新)、`docs/tasks/S6_TASK.md`(新/归档)、`progress.md`、`task_plan.md`、`findings.md`、`ios/DreamLanding/Views/MeetView.swift`(缝修复 6 行);`server/` 零改动;`*.bak_*`/`s6_dsh.log`/`dreamlanding_sop（作者）.md` 未动;真机验收入口=`docs/CHECKLIST.md`(⌘R 起按 A→F 顺序执行)。

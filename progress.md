@@ -17,11 +17,11 @@
 ## 5-Question Reboot Check
 | Question | Answer |
 |----------|--------|
-| Where am I? | S4 见面模式(全新 UI)+ ChatView 聊天背景只读渲染已执行完成(clean 构建通过+独立审计 PASS,待主人真机验收) |
-| Where am I going? | 主人真机验收 S4 → S5 同步通知 → S6 总审计验收 |
+| Where am I? | S1–S6 全部完成:S6 总审计+真机验收清单已交付(`docs/CHECKLIST.md`;接缝矩阵 8 项 PASS;1 处 MeetView 极小缝修复;`/tmp/dl_dd_s6` clean build 0 error);独立子 agent 交叉复核 0 Blocker/1 已修复 Major;主人真机验收待执行 |
+| Where am I going? | 主人晚上按 `docs/CHECKLIST.md` ⌘R 真机验收 → 梅菲斯特收尾统一 commit(勿漏未跟踪 `docs/CHECKLIST.md`/`docs/tasks/S6_TASK.md` 与 `MeetView.swift` 缝修复) |
 | What's the goal? | 家园四页进 App,云端同套后端双向异步同步,提醒 App 直接收 |
-| What have I learned? | 见 findings.md;S1 补充:live moments API 可用、/api/actors master=6、images_json 为 JSON 字符串、DSH 沙箱构建需 derivedDataPath+disable-sandbox;S2 补充:/api/stories 实际返回 `{count,stories}` 信封、`chapter_count` 含 master_note 而 `chapter_by_chars` 只统计正文、章节 content 为真实换行、story 19=32 正文+6 纸条;S3 补充:chat API 基址=`homeFeedBaseURL+/chat`,无鉴权头,媒体 URL=基址+media_path(digest.avatar=`/media/avatars/<cid>.jpg`,voice=`/media/voice/*.opus.m4a` AAC 48k,out/in=`/media/out|in/*`),history 必带 mode=chat,poll 返回原始行含 meet 行(客户端按 _CHAT_WHERE 过滤且 since 按原始末行推进),err_seqs 为全量失败用户消息(meta.error),`/new` 返回 is_new 系统行,用户头像 `/media/avatars/user.jpg`(与 /api/config.avatar_user 一致);S3P1 补充:StoryView 纯视图层内建 StoryPalette(奶油画布 + 5 套莫兰迪封面色板,浅深成对动态色,按书架顺序分配/书名哈希兜底),目录/状态/加载卡统一 `.ultraThinMaterial` + 玻璃 tint/高光 + 双层柔和阴影 + continuous 大圆角无描边;封面墨字/进度条/徽标共享同封面 tone,WCAG 对比已实算(新配色均 ≥4.5:1);S4 补充:GET /chat/api/config 五角色 bg_all 当前均 image(value=/media/bg/bg_*.png,需拼 /chat 前缀,根路径 404;媒体头带 ETag/Last-Modified/immutable,条件 GET 返回 304);GET /chat/api/mode?char_id= 返回 {char_id,mode,scene,since} 只读;POST /api/mode 需 quiet:true 才不落横幅(对齐 web openMeet/closeMeet/pickScene,首条消息后端惰性补横幅),scene≤30/note≤40 校验;web 场景清单硬编码 CHAR_SCENES(6/5/3/3/4 组)/MEET_COMMON/BASE_ROOMS 已逐项照抄;meet 输出按行括号=旁白/其余=台词(web meetParse 对纯空白返回原串,非"……");history?mode=meet 后端按原始行返回需客户端 meetFilter;聊天室需 GET /api/mode 对账残留 meet 并静默 chat 纠偏(对齐 web openChat);S4 新增 palette 新配色 WCAG 实算最低 4.84:1(浅 user 选中芯片),其余 ≥5.0;ChatView 状态卡新 token 对比 ≥7.1 且重试深绿 #0A7A3E 白字 5.43 |
-| What have I done? | 见上方 Session 1/2/3/4/5/6/7 记录(S1 GaiaRoute/MomentsView/MomentsService;S2 StoryService/StoryView;S3 ChatService/ChatView+会话列表+聊天室+切泡/语音/图片/红角标;S3P1 StoryView 奶油莫兰迪配色+目录磨玻璃卡片 UI 精修;S3P2 定位 WiFi-SSID 加固;S4 见面模式全新 UI + ChatView 聊天背景只读渲染+共享缓存;编译+只读探针+独立审计 PASS) |
+| What have I learned? | 见 findings.md;S1 补充:live moments API 可用、/api/actors master=6、images_json 为 JSON 字符串、DSH 沙箱构建需 derivedDataPath+disable-sandbox;S2 补充:/api/stories 实际返回 `{count,stories}` 信封、`chapter_count` 含 master_note 而 `chapter_by_chars` 只统计正文、章节 content 为真实换行、story 19=32 正文+6 纸条;S3 补充:chat API 基址=`homeFeedBaseURL+/chat`,无鉴权头,媒体 URL=基址+media_path(digest.avatar=`/media/avatars/<cid>.jpg`,voice=`/media/voice/*.opus.m4a` AAC 48k,out/in=`/media/out|in/*`),history 必带 mode=chat,poll 返回原始行含 meet 行(客户端按 _CHAT_WHERE 过滤且 since 按原始末行推进),err_seqs 为全量失败用户消息(meta.error),`/new` 返回 is_new 系统行,用户头像 `/media/avatars/user.jpg`(与 /api/config.avatar_user 一致);S3P1 补充:StoryView 纯视图层内建 StoryPalette(奶油画布 + 5 套莫兰迪封面色板,浅深成对动态色,按书架顺序分配/书名哈希兜底),目录/状态/加载卡统一 `.ultraThinMaterial` + 玻璃 tint/高光 + 双层柔和阴影 + continuous 大圆角无描边;封面墨字/进度条/徽标共享同封面 tone,WCAG 对比已实算(新配色均 ≥4.5:1);S4 补充:GET /chat/api/config 五角色 bg_all 当前均 image(value=/media/bg/bg_*.png,需拼 /chat 前缀,根路径 404;媒体头带 ETag/Last-Modified/immutable,条件 GET 返回 304);GET /chat/api/mode?char_id= 返回 {char_id,mode,scene,since} 只读;POST /api/mode 需 quiet:true 才不落横幅(对齐 web openMeet/closeMeet/pickScene,首条消息后端惰性补横幅),scene≤30/note≤40 校验;web 场景清单硬编码 CHAR_SCENES(6/5/3/3/4 组)/MEET_COMMON/BASE_ROOMS 已逐项照抄;meet 输出按行括号=旁白/其余=台词(web meetParse 对纯空白返回原串,非"……");history?mode=meet 后端按原始行返回需客户端 meetFilter;聊天室需 GET /api/mode 对账残留 meet 并静默 chat 纠偏(对齐 web openChat);S4 新增 palette 新配色 WCAG 实算最低 4.84:1(浅 user 选中芯片),其余 ≥5.0;ChatView 状态卡新 token 对比 ≥7.1 且重试深绿 #0A7A3E 白字 5.43;S6 补充:接缝矩阵 8 项全 PASS(SchedulerProbe 真实源 19/19、AppRouterProbe 真实源 36/36、CacheProbe 真实源 17/17、ReadProbe 真实源 9/9、Meet 分页模拟原版空翻→修后 2 页取到旧行);红线:`git diff ef22a55..HEAD -- server/` 字面非空(唯一来源 S1 前既有 commit 3bfda48 的 duty_name,`3bfda48..HEAD`/`9e83dd3..HEAD`/工作区均 0 行),S1–S6 服务端零改动成立但基线口径需主人裁决;既有可达 POST 为 S1–S4 产品写功能+S1 前既有自动 report/sleep signal,S6 0 新增/0 实弹;无 APNs/p8/deviceToken;pbxproj 34/34+widget 5/5 完整 |
+| What have I done? | 见下方 Session 1–10 记录(S1 GaiaRoute/MomentsView/MomentsService;S2 StoryService/StoryView;S3 ChatService/ChatView+会话列表+聊天室+切泡/语音/图片/红角标;S3P1 StoryView 奶油莫兰迪配色+目录磨玻璃卡片 UI 精修;S3P2 定位 WiFi-SSID 加固;S4 见面模式全新 UI + ChatView 聊天背景只读渲染+共享缓存;S4.5 CacheStore 四模块缓存;S5 SyncScheduler+通知+AppRouter;S6 总审计+docs/CHECKLIST.md+MeetView 1 处缝修复;每片编译+探针+独立审计) |
 
 ## 2026-12-27(深夜)Session 1 续:主人拍板定稿
 - A1-A6 全落定(见 task_plan「主人拍板定稿」)
@@ -414,3 +414,71 @@
   - 故事签名新增 `StoryBook.hasChapterCountField` 仅用于兼容旧版“三字段判空”签名口径(缓存 JSON 新增 `has_chapter_count` 字段,旧缓存缺省可解码);当前 4 本书均有章节/时间戳,无实际触发
   - 允许的边界:通知权限未授权/被拒/系统关闭时本地通知静默跳过(列表红角标与站内仍工作);App 后台/被杀不会主动发新通知(见上诚实声明)
   - 本次**未 git commit**,HEAD 仍 `eade1f8`;根目录任务书已归档 `docs/tasks/`,根目录无 S5_TASK.md 残留;`s5_dsh.log` 为本地过程日志(.gitignore),统一提交勿纳入;`dreamlanding_sop（作者）.md` 为既有未跟踪文档未动;探针/日志均在 /tmp,不入库
+
+
+## 2026-12-28 Session 10:S6 总审计+真机验收清单 执行完成(DSH)
+- 执行人:DSH(DeepSeek harness);任务书:`S6_TASK.md`(已归档 `docs/tasks/S6_TASK.md`);独立交叉复核(子 agent 只读"审计的审计"):**0 Blocker;1 个已修复 Major(Meet 缓存边界空翻,主 agent 修后复核安全、PASS);1 项字面红线 FAIL(server diff 来源为 S1 前既有 commit,非 S1–S6);其余 PASS + 低风险观察**
+- 范围/红线:不写新功能;仅新增 `docs/CHECKLIST.md` + 1 处极小缝补丁(`Views/MeetView.swift:1850-1857` loadEarlier 命中条件 5 行) + 三件套回写;`server/` 工作区零改动;无 APNs/p8/deviceToken;S6 未实弹任何 POST(全部探针离线、0 网络请求);未碰 `*.bak_*`;未 git commit(HEAD 仍 `782e614`);未新增 Swift 文件/未改 pbxproj/Info.plist/entitlements
+- 编译:`ios/` clean build `/tmp/dl_dd_s6`(补丁后重跑)→ **BUILD SUCCEEDED**(exit 0, 0 error);既有基线 warning 36 行/9 条(PickupCodeParser 3、ShiftOCRParser 3、SignalCollector 2、SettingsView Map 1)未新增;改动文件 `MeetView.swift` 0 warning
+- **接缝矩阵 8 项(逐条证据+结论)**:
+  1. **S3P2 定位 × S5 秒同步** — PASS(低风险观察)
+     - 唯一 scenePhase 入口 `DreamLandingApp.swift:25-41`(initial:true)先 `SyncScheduler.handleScenePhase` 再 `SignalCollector.handleAppDidBecomeActive`;后者 90s 节流(`SignalCollector.swift:152-164`),`refreshCurrentWiFiSSID` 最新代次循环(`109-133`),`buildAndSendReport` 用本次 fresh SSID(`303-305`);SignalCollector 已无 Timer.publish/didBecomeActive 观察者(全仓仅 SyncScheduler 单 ticker `300-330`,其余 Task.sleep 为 toast/动画)。SyncScheduler active guard 幂等(`170-182`),四模块单飞+1s TTL(`351-501`);两者域不重叠(调度器只 GET chat/posts/stories/summary;SignalCollector 做定位/Health/SSID→POST /api/report),无共享可变状态。
+     - 探针 `SchedulerProbe`(真实 `SyncScheduler.swift` + service stub,**19/19 PASS**):重复 active 忽略、冷启四模块各 1 次请求、内务未读/家园各评估 1 次、后台阻断 fetch/不轮询、回前台重同步、共享单飞/TTL、房内未读抑制。
+     - 低风险观察(静态):active 时 `DreamLandingApp.swift:32-36` 在 sleepSignal POST 后 force 摘要、全局秒同步 force 摘要、HomeView 首刷 force 摘要最多产生 2~3 次只读 GET `/api/state/summary`(幂等只读,非阻塞);geofence/BG refresh 的 report POST 无 in-flight 合并(既有行为);未改。
+  2. **S4.5 缓存 × S5 轮询** — PASS(低风险观察)
+     - Chat:init 读缓存(`ChatView.swift:567-580`)→runLoop 清通知/对账/首拉 history 后才注册快档(`595-615`),初始 poll 不与 history 并发;合并保留 pending+`freshSeqsThisSession`(`714-734`),poll 按 renderedSeqs 去重/落盘/已读(`807-848`),翻旧不入缓存(`764-789`);发送/重试/翻页 All MainActor + sort+dedupe(`948-956`)。
+     - Meet:init 缓存(`MeetView.swift:1507-1524`);run 并发 ensureEntered(仅写 modeState)/history(写 messages)(`1528-1538`),quiet:true 不落横幅;发送仅 active 开放,与 history 并发时 pending/fresh/renderedSeqs 保护(`1777-1792,1858-1874`),发送落地补 `meta.mode=meet`(`1975-1993`);poll 原始 since 推进/去重/落盘(`1882-1930`),无三方写同一数组竞态/闪跳/乱序。
+     - Moments:缓存 init+periodicSync+preserveLoadedOlder/mutationEpoch 合并本地点赞评论、isLoadingMore 拦截(`MomentsView.swift:43-77,102-174`);Story:书架/目录/阅读器先显缓存(`StoryView.swift:538-590,908-918,1131-1160,1267-1290,1418-1448,1722-1760`),切换章节双重校验。
+     - 探针 `CacheProbe`(真实 CacheStore+models/services,**17/17 PASS**):chat/meet trim30 独立文件、可见行过滤、朋友圈30、章节3顺序/覆盖、坏 JSON 删除重建、`dl_cache` 无媒体/img。
+     - 小观察(静态):Moments `loadFirstPage` 的 preserve 分支也会用首刷 response.hasMore 重置 hasMore(`MomentsView.swift:146`),已翻到底后可能短暂变 true → 下次触底空载一次再 false,无空洞/重复;未改。
+  3. **S4 bg 缓存 × S4.5 CacheStore** — PASS
+     - 路径完全隔离:`ChatBackgroundStore` 仅 App Group `Library/Application Support/ChatBackgrounds/index.json`+`bg_<sha>.img`(App Group→Application Support→Caches 三级降级见 `MeetService.swift:738-757`),删除仅限自身 index.files(`569-585,707-722`);`CacheStore` 仅 `Caches/dl_cache/{chat_,meet_,moments,stories,story_}.json`(`CacheStore.swift:14,37-105`);全仓无目录级删除/跨目录 removeItem;配置合并写(`MeetService.swift:412-419`)防部分配置误删。
+  4. **MeetView × AppRouter(deep_link 冷启)** — PASS(边界说明)
+     - `dreamlanding://meet`→`.tab(.meet)`(`AppRouter.swift:104-145`),通知 delegate(`SignalCollector.swift:890-913`)与 `.onOpenURL`(`DreamLandingApp.swift:20-24`)统一;冷启 pending routeRequest/chatOpenRequest 由 `ContentView.swift:118-133`(initial:true)+`ChatListView:305-328` 一次性消费;热启 @Published 同路径;新非聊天路由清旧 chatOpenRequest(`AppRouter.swift:80-88`);Meet 链 ContentView→`GaiaContainerView(root:.meet)`(`GaiaNavigation.swift:74-96`)→`MeetHomeView`(`MeetView.swift:1204-1223`)。
+     - 探针 `AppRouterProbe`(真实 `AppRouter.swift` + stub DreamTab,**36/36 PASS**):全部 URL/legacy 映射、chat 冷启 pending 双请求保留/消费/旧请求清理/重复 id 不误清、无效 URL。
+     - 边界:`dreamlanding://meet` 只落**见面首页 MeetHomeView**,不自动进入某角色 MeetRoomView(`char_id` query 被忽略,当前也无通知/代码生成房间级 deep_link);`settings`/`meet` 无内置通知,验收用快捷指令/URL。已在 CHECKLIST D5/F1 写明。
+  5. **S5 通知 × S4.5 已读基线** — PASS(低风险观察)
+     - 三键/命名空间独立:已读 `dl_chat_read_seq_<id>`(`ChatService.swift:558-595`),通知去重 `dl_chat_notified_unread_<id>`+`dl_chat_notified_seq_<id>`,HomeFeed 三基线 `last_seen_post_id/comment_id/last_story_signature`(`NotificationCoordinator.swift:188-292`);首次 seed 基线不轰炸(`126`, `ChatListView:222`);未读=last_seq-read;去重按(未读,lastSeq)双键(`146-149`),固定 identifier+thread,同条更新/归零撤销并清键(`134-141`);文案严格 roleName+`有 N 条未读消息`,userInfo 仅 deep_link/char_id,无 preview/正文(`158-169`);仅 add 成功写键(`171-177`),denied/unavailable 不写;进房 markRead+clear(`ChatView.swift:595-600`),history/poll/send 续推已读(`736-738,835-837,906`),列表 reloadReadState(`230-238`)。
+     - 缓存消息均在已读推进同链路写入(`saveChatMessages` 紧随 markRead),缓存最大 seq ≤ 已读 seq;进房后红点归零/通知撤销,不出现“已读仍红”。HomeFeed 仅 delivered/denied 提交基线、unavailable 留待重试(`283-291`),与缓存无耦合。
+     - 探针 `ReadProbe`(真实 `ChatReadStore`,**9/9 PASS**):首次 seed、幂等、只增不减、未读计算、key 前缀。
+     - 低风险观察:suppressed 依赖已注册 room job(`SyncScheduler.swift:154-165`),进房准备期(mode 对账+history 期间)或加载失败无缓存的房间页,未读评估仍可能先投递一条该角色通知(clear 已先执行);poll markRead 后下一轮 15s digest 评估 unread=0 自动撤销,自愈;窗口小,未改。S4 既有边界:Meet 行不推进 ChatReadStore(红点与通知仍一致)。
+  6. **通知权限时序** — PASS(口径说明)
+     - 全仓唯一 `requestAuthorization` 在 `NotificationCoordinator.swift:39-47`;`DreamLandingApp.init` 已无冷启请求(`11-14`);门卫仅 `.notDetermined` 且 `UIApplication.applicationState == .active` 才请求(`35`),`authorizationTask` 单飞(`36-51`),denied 静默,非 active 返回 `.unavailable`;只在确有 pending 通知时调用(`ChatUnreadNotifier 153-154`, HomeFeed 279-308, 驿站 871)。请求期间切 inactive/后台:调用方 Task 取消,投递前查 `Task.isCancelled`(`157`),Scheduler 停前台清 pending/eval(`227-230`),不投递不写键,授权结果保留,回前台秒同步重试;authorizationTask 结束后必清(`48-50`)。
+     - 干净安装/无未读冷启不弹(Chat seed 未读0 + HomeFeed 无基线只提交不通知);若旧数据已有未读/新动态且权限未决定,首次前台秒同步在**真正首次投递前**弹一次(符合“首次投递前请求”;非无条件冷启弹窗)。已在 CHECKLIST A2/D3 写明口径。
+  7. **CacheStore trim × fetchHistory 分页衔接** — 原 FAIL → 修复后 PASS
+     - Chat:缓存30=history limit30(`ChatView.swift:564-565,705-709`),翻旧 pageSize50 before first visible、不入缓存(`750-789`);边界模拟(真实 CacheStore/ChatMessage visibility):server 1..130 从 101 翻到 1(cache boundary 71..100→1..100)无空洞/无重复。
+     - Meet:首屏 raw limit30+自动翻页最多10页(`1505,1750-1768`),合并缓存可见行 suffix30(`1776-1792`),`firstRawSeq` 云端 raw 前沿、`hasMore=lastPageCount>=20 && firstRawSeq>1`;**发现 Major 缝**:loadEarlier 原以 `accumulated.contains(where: { $0.isVisibleInMeet })` 判命中,缓存合并后旧缓存行已渲染且 firstRawSeq 仍指云端前沿,翻到缓存边界首几页只含已渲染缓存行时提前 break→`visible` 过滤为空→第一次上滑空翻无新行(可能连续多次,无数据丢失但翻旧 UX 退化)。已修(见下“缝修复”);模拟原版首滑 0 新行 → 修后 2 页取到更早可见行;复核残余:若缓存可见行跨度>200 raw(10 页上限)仍可能偶发一次空翻,非必须修。
+     - Moments:top30+page15 before oldest id+按 id 去重+慢档 preserveLoadedOlder(`MomentsView.swift:119-174`),无空洞/重复;Story:小说详情/目录独立、正文最近3章覆盖/淘汰(`CacheStore.swift:324-396`),无跨页空洞;详情缺失由章节缓存重建目录(`StoryView.swift:1271-1297`)。
+  8. **数据一致性(六类缓存文件/损坏重建/首页摘要)** — PASS
+     - CacheProbe 17/17 覆盖六类文件 trim30/30/30/3、load 规范化、语法合法但结构错/坏 JSON 静默删重建、charId 文件安全、仅 JSON 无媒体;`cacheMax<=readSeq` 不反推已读;首页摘要缓存/慢档共享单飞(SchedulerProbe)。
+- **缝修复**(按任务书单列;仅此 1 处):
+  - **位置**:`ios/DreamLanding/Views/MeetView.swift:1850-1857`(`MeetRoomViewModel.loadEarlier` 分页循环命中条件)。
+  - **症状/根因**:见矩阵第 7 项;原条件把缓存合并后已渲染的旧可见行当命中,提前结束循环并 return(hasMore 仍 true,需再滑一次,可能连续多次空翻)。
+  - **改动**:条件收紧为 `$0.isVisibleInMeet && $0.seq > 0 && !renderedSeqs.contains($0.seq)`(+2 行注释);可见行过滤/去重/insert/anchor、cursor/firstRawSeq 推进、hasMore 规则、pageSize/10 页上限均不变。无新功能、无新网络、无 POST。
+  - **验证**:算法模拟(原版 vs 修后)确认;补丁后 `/tmp/dl_dd_s6` clean build `BUILD SUCCEEDED`(0 error,MeetView 0 warning);独立子 agent 复核“安全、正确,不影响 hasMoreHistory/firstRawSeq/去重/分页游标/可见行过滤,已消除空翻主因”。
+- **红线终检(硬验证)**:
+  - **服务端零改动**:⚠ **字面检查 `git diff ef22a55..HEAD -- server/` 非空(FAIL)**:`server/app.py` +21/-1(40 行 diff),唯一来源 commit `3bfda48`(2026-12-27 14:31,早于 S1 `9e83dd3` 23:20 的既有提交“1227:家园动态横幅通知…五角色轮值配置”),给 `/api/state/summary` 增加 `duty_name`;`git diff 3bfda48..HEAD -- server/` 与 `git diff 9e83dd3..HEAD -- server/` 均 **0 行**,工作区 `git diff -- server/` **0 行**,`git log 9e83dd3..HEAD -- server/` 为空。结论:**S1–S6 服务端零改动成立**;任务书基线 `ef22a55` 落在 `3bfda48` 之前,字面“必须为空”因历史既有提交不成立;未擅自回滚(回滚会改动 server 且 App 依赖 duty_name),**报主人/梅菲斯特裁决基线口径**。
+  - **POST 可达性**:S6 仅 `MeetView.swift` 条件行(无 POST/无新网络),全部 S6 探针离线执行 0 次网络 POST;全仓既有可达 POST 清单——①产品写操作(均 S1–S4 既有):`ChatService.swift:477-503`(/msg /retry /mode;ChatView 878/929/676,MeetView 1565/1660/1708/1961/2013)、`MomentsService.swift:361-385`(发帖/评论/赞/取消赞;MomentsView 215/298/260-262)、`DreamAPIClient.swift:79-419`(/api/report、parcels、mood、smarthome、todos、periods、station_fences、periods/sync、parcels/ingest_sms、shifts、shifts/bulk、sleep/signal;调用点 ParcelsView/HomeView/SettingsView/PeriodsView/ShiftsView/TodosView/SmartHomeView);②自动/非用户 POST(均非 S6 新增;report/sleep 在 ef22a55 已有):`SignalCollector.swift:450` POST /api/report 于 app_active 90s 节流(156-163)、位置变化 200m/180s(934-942)、geofence enter/exit(946-965)、BGAppRefresh(`DreamLandingApp.swift:69-76`);`DreamLandingApp.swift:33` 每次 active POST /api/sleep/signal;`ChatView.swift:676` 进聊天室残留 meet 自动 POST mode=chat 纠偏(S4)。故字面“全仓无任何 POST 可达”不成立于既有产品功能;S6 新增 0 POST、实弹 0 次。S3P2 WiFi 登记仅 UserDefaults(`DreamConfigStore.swift:163-187`),无 POST。
+  - **APNs/p8/token**:Swift/plist/entitlements/pbxproj 全仓无 `aps-environment`/`registerForRemoteNotifications`/`remote-notification`/`deviceToken`/p8;`git ls-files` 无 `.p8/.p12/.mobileprovision`;Info.plist `UIBackgroundModes` 仅 location+fetch,无推送 entitlement;仅本地 `UNUserNotificationCenterDelegate`(`SignalCollector.swift:881-914`)。文档 APNs 均为“不做”声明。
+  - **备份/pbxproj**:`git ls-files` 无 `*.bak_*`(历史亦无;磁盘 .bak_1227_* 为 .gitignore 忽略的本地未跟踪文件未触碰);pbxproj 脚本核对 app target 34/34 Swift 各注册一次、widget target 5/5(Widget+AppBranding+DreamAttributes+DreamModels+DreamTheme),无遗漏/重复/悬空;`git diff --check` 通过。
+- **独立子 agent 复核摘要**:**0 Blocker;1 已修复 Major(Meet loadEarlier 缓存边界空翻,复核确认修复安全);1 项字面红线 FAIL(server diff 来源 S1 前 `3bfda48`,S1–S6 零改动);其余 7 项 PASS**;低风险观察:summary 多次 force GET、进房准备期通知抑制窗口、geofence report 无 in-flight 合并、Moments preserve 分支 hasMore 短暂 true、HomeFeed 通知含摘录(聊天未读严格仅角色名+数字)、Meet deep_link 仅到见面首页、S6 文档待回写(本段已回写)。
+- **验收自检(S6_TASK §1-§4)**:
+  - [x] 接缝矩阵 8 项逐条证据+结论(真实源探针 4 个 + 静态链路 + 独立复核)
+  - [x] 红线终检:server(S1–S6 零改动;ef22a55 字面基线不符已显式报告待裁决)、POST 清单/0 实弹、APNs/p8 无、bak 无提交、pbxproj 完整
+  - [x] 新建 `docs/CHECKLIST.md`(440 行):按晚上回家场景流 A 装机(含 wifi-info 签名风险与降级预案)→B 到家 WiFi/定位→C 秒显/断网/缓存边界→D 聊天/见面/通知/deep_link/红点基线→E 小说最近3章→F 边界与验收记录;15 个验收项均含操作+预期+失败时症状+处置
+  - [x] 极小缝补丁单列“缝修复”段;无其它 Blocker/Major;红线字面不符已报主人/梅菲斯特
+  - [x] 编译自检 `/tmp/dl_dd_s6` clean build 0 error/0 新 warning(36 行 9 条既有)
+  - [x] 独立子 agent 交叉复核;回写 progress/task_plan;任务书归档 `docs/tasks/S6_TASK.md`;未 git commit
+- **文件清单**:
+  - 新增 `docs/CHECKLIST.md`
+  - 修改 `ios/DreamLanding/Views/MeetView.swift`(缝修复 1 处,6 行 diff)
+  - 修改 `progress.md`(本段 + 5-Question 更新)
+  - 修改 `task_plan.md`(S6 done + 全片总结 + Current Phase)
+  - 修改 `findings.md`(§5 S6 总审计事实补充)
+  - 归档 `docs/tasks/S6_TASK.md`(原根目录 S6_TASK.md 移动)
+  - 未改 `server/`、`Info.plist`、entitlements、pbxproj;未 commit
+- **遗留/待办**:
+  - ⚠ 红线字面基线:`git diff ef22a55..HEAD -- server/` 非空(既有 `3bfda48` duty_name),请主人/梅菲斯特裁决是否以 `3bfda48` 为基线或接受;本片未回滚 server
+  - 主人真机验收待执行:按 `docs/CHECKLIST.md` A→F 照单执行;若 `wifi-info` 签名报错按 A1 预案(移除 entitlement+登记纯手动/GPS 降级+立即报告)
+  - 已知边界:无 APNs(App 被杀/后台不发新通知,锁屏仅收前台已投递本地通知);Meet 语音仅占位;用户不能发图/录语音;媒体不落盘;ChatList/MeetHome digest 不缓存;见面 deep_link 仅到见面首页;`settings`/`meet` 无内置通知;HomeFeed 既有通知含摘要;Meet 不推进聊天已读;summary 多处 force 可能多发只读 GET;进房准备期通知抑制窗口(15s 自愈);Meet 缓存跨度>200 raw 偶发空翻(10 页上限)
+  - 收尾统一提交时勿漏未跟踪: `docs/CHECKLIST.md`、`docs/tasks/S6_TASK.md`(已归档)、以及 `MeetView.swift` 缝修复 + 本三件套改动;忽略 `s6_dsh.log`、`*.bak_*`、`dreamlanding_sop（作者）.md`

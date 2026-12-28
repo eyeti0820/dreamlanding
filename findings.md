@@ -35,3 +35,11 @@
 
 ## 4. planning-with-files skill
 - `~/.codex/skills/planning-with-files/`(SKILL.md+templates+scripts):三件套=task_plan.md+findings.md+progress.md,放**项目根**(=本目录)
+
+## 5. S6 总审计事实补充(2026-12-28,HEAD 782e614 + S6 工作区)
+- **接缝矩阵 8 项**:S3P2×S5 秒同步 / S4.5 缓存×S5 轮询 / S4bg×CacheStore / MeetView×AppRouter / 通知×已读基线 / 权限时序 / trim×分页 / 数据一致性 **全部 PASS**;真实源探针 SchedulerProbe 19/19、AppRouterProbe 36/36、CacheProbe 17/17、ReadProbe 9/9 + Meet 分页模拟(原版缓存边界空翻→修后 2 页取到旧行);唯一 Major(Meet loadEarlier 命中条件)已极小修补(progress 单列“缝修复”)
+- **红线基线与 POST 现状**:`git diff ef22a55..HEAD -- server/` 非空(server/app.py +21/-1),唯一来源 S1 前既有 commit `3bfda48`(2026-12-27 14:31 duty_name);`git diff 3bfda48..HEAD -- server/`/`9e83dd3..HEAD -- server/`/工作区均 0 行 → S1–S6 服务端零改动成立,基线口径待主人/梅菲斯特裁决。全仓可达 POST=既有产品写接口(ChatService msg/retry/mode、MomentsService posts/comments/likes、DreamAPIClient 各写接口,均有用户交互调用点)+既有自动 POST(`DreamLandingApp.swift:33` sleep signal 每 active;`SignalCollector` /api/report app_active/位置/围栏/BG;`ChatView.swift:676` 残留 meet 自动纠偏);S6 0 新增/0 实弹
+- **APNs/备份/工程**:无 aps-environment/registerForRemoteNotifications/deviceToken/p8;Info.plist UIBackgroundModes 仅 location+fetch;entitlements=healthkit+wifi-info+app group;`git ls-files` 无 *.bak_*/证书;pbxproj 34/34 app Swift+5/5 widget 注册完整
+- **wifi-info 签名风险与处置**:真机 Xcode ⌘R 需描述文件含 `com.apple.developer.networking.wifi-info`(Access WiFi Information);若 provisioning/capability 报错 → 移除该键、保留 healthkit/app group、重签;系统读不到 SSID 时 WiFi 特性降级为纯手动登记表+GPS 围栏兜底,立即报告(详见 docs/CHECKLIST.md A1)
+- **真机验收入口**:`docs/CHECKLIST.md`(440 行,晚上回家场景流 A 装机→B WiFi/定位→C 秒显/断网/缓存边界→D 聊天/见面/通知/deep_link/红点基线→E 小说最近3章→F 边界与记录;每项 操作+预期+失败症状+处置;含权限口径/无 APNs 边界/deep_link 各目标/wifi 风险预案)
+- **须记录的边界**:无 APNs(App 被杀/后台不发新通知,仅前台已投递本地通知);Meet 语音仅占位、用户不能发图/录音、媒体不落盘、ChatList/MeetHome digest 不缓存;`dreamlanding://meet` 只到见面首页不直达 MeetRoom;`settings`/`meet` 无内置通知 deep_link;HomeFeed 通知含摘要(聊天未读严格仅角色名+数字);Meet 不推进聊天已读;summary 多处 force 可能多发只读 GET;进房准备期通知抑制窗口 15s 自愈;Meet 缓存跨度>200 raw 偶发空翻(10页上限)
