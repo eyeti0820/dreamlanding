@@ -46,3 +46,6 @@ ios/.dsh-xcode/
 
 # 1228 作者 SOP 文档(本地参考,不入库)
 dreamlanding_sop（作者）.md
+
+# 1228 DSH 派单工作目录(本地,不入库)
+_dsh_work/

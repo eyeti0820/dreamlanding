@@ -516,3 +516,19 @@
   - 修改 `progress.md`(本段)、`task_plan.md`(S7 段 + Current Phase)
   - 任务书 `docs/tasks/S7_TASK.md` 保持原位未改;未改 `server/`、`StoryView.swift`、pbxproj/entitlements/Info.plist、`*.bak_*`;未新增 Swift 文件;未 commit
 - **清理**:S7 自建 `/tmp/dl_dd_s7`、`/tmp/s7_build.log`、`/tmp/s7_dsh.log` 已清理,工作区无调试文件残留
+
+## 2026-12-28 Session 12:S8 定位方案切换(删 SSID 全链路 + 手动地点三档) 执行完成(DSH)
+- 执行人:DSH(DeepSeek harness);任务书:`docs/tasks/S8_TASK.md`(保持原位);梅菲斯特亲自抽查(diff 数字/守卫行为全对)+独立子 agent 全新 session 只读审计:**AUDIT PASS(0 Blocker / 0 Major / 3 Minor,不阻塞)**
+- 起因:免费 Personal Team 无法获取 `com.apple.developer.networking.wifi-info` entitlement,真机 ⌘R 构建必败;主人拍板彻底放弃 SSID/WiFi/LAN 识别路线(不做忘关提醒;设置三档+首页仅「在家」chip;公司只走设置页),改**手动地点模式**
+- 产出(6 iOS 文件 + .gitignore,+137/-443):
+  - `DreamLanding.entitlements`:删 `wifi-info` 项(真机签名解锁,A1 风险消项)
+  - `DreamModels.swift`:删 WiFiRegistration 等模型;新增 `ManualPlaceMode` 三档 enum(auto/home/company)
+  - `DreamConfigStore.swift`:删 SSID 存取(`dl_registered_wifis` 旧数据启动静默清理);新增 `manualPlaceMode` @Published+didSet 持久化
+  - `SignalCollector.swift`:删 SSID 采集;`requestLocation`/围栏事件/显著位置变化全挂 `isManualPlaceActive` 守卫(手动档跳 GPS 拉取+事件静音;`currentCoordinate` 只挡 requestLocation,不误伤地图选点缓存)
+  - `HomeView.swift`:顶部「在家」chip(仅到家;company 档点按直接切 home,注释明示设计)
+  - `SettingsView.swift`:删 WiFi 登记 UI;新增「地点识别」三档 Picker
+- 验证:独立真机 generic 编译 **BUILD SUCCEEDED**(0 error;warning=既有 9 条基线不超);SSID/WiFi-Registration grep 全仓清零;`server/`、`Info.plist`、pbxproj 零改动;手动档上报 place=围栏语义、无缓存时经纬度=围栏中心合成
+- 审计 3 Minor(记录不改码):①`setManualPlaceMode` 与 didSet 双写 UserDefaults(冗余无害) ②手动档开启前 GPS 缓存未失效时 place=家但 lat/lon=旧坐标(任务书字面行为,消费方如需强一致可后续强制围栏中心) ③chip 在 company 档点按切 home(设计内)
+- **文件清单**:修改 `.gitignore`(+`_dsh_work/`)、entitlements、DreamModels/DreamConfigStore/SignalCollector/HomeView/SettingsView;新增 `docs/tasks/S8_TASK.md`、`S8_DONE.md`;改写 `docs/CHECKLIST.md`(A1 风险注记化+B 段全部改为手动三档验收场景+F2 表行);`progress.md`(本段)+`task_plan.md`(S8 段+Current Phase)
+- **清理**:DSH/审计 `/tmp` 产物+GA temp 审计文件+`_dsh_work/` 全清;统一 commit(见 git log S8 条目)
+- **遗留/待办**:主人真机验收按 `docs/CHECKLIST.md` A1(⌘R 应不再出现 wifi-info 报错)+B1/B2/B3(手动三档场景)

@@ -125,6 +125,39 @@ struct HomeView: View {
         }
     }
 
+    private var isHomePlaceFixed: Bool {
+        config.manualPlaceMode == .home
+    }
+
+    /// 顶部「在家」快捷开关：仅切换 .home ↔ .auto（当前 .company 时点按切到 .home）
+    private var homeQuickChip: some View {
+        Button {
+            config.setManualPlaceMode(isHomePlaceFixed ? .auto : .home)
+            collector.updateFencesMonitoring(config.fences)
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: isHomePlaceFixed ? "house.fill" : "house")
+                    .font(.system(size: 11, weight: .semibold))
+                Text("在家")
+                    .font(.caption2.weight(.bold))
+            }
+            .foregroundStyle(isHomePlaceFixed ? DreamTheme.pillDarkFg : DreamTheme.inkSecondary)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 6)
+            .background(
+                Capsule()
+                    .fill(isHomePlaceFixed ? DreamTheme.pillDarkBg : DreamTheme.cardBackground)
+            )
+            .overlay(
+                Capsule()
+                    .stroke(isHomePlaceFixed ? Color.clear : DreamTheme.inkBorder, lineWidth: 1)
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("在家")
+        .accessibilityValue(isHomePlaceFixed ? "已固定在家" : "自动识别")
+    }
+
     private var topHeader: some View {
         HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 2) {
@@ -136,6 +169,7 @@ struct HomeView: View {
                     .foregroundStyle(DreamTheme.inkSecondary)
             }
             Spacer()
+            homeQuickChip
             Button {
                 Task { await refreshAll() }
             } label: {

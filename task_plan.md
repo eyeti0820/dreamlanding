@@ -7,7 +7,7 @@
 把家园「朋友圈/我们的故事」与「chat 聊天/见面」做进 DreamLanding iOS App(SwiftUI 原生),**对齐现有已上线功能、后端零改动**,与云端同一套库双向异步同步(微信/飞书式),消息提醒 App 直接收。
 
 ## Current Phase
-**S1–S7 全部 done**(S1 导航骨架+朋友圈、S2 故事书架+阅读器、S3 chat 聊天、S3P1 故事书 UI 精修、S3P2 定位 WiFi-SSID 加固、S4 见面+聊天背景只读渲染、S4.5 四模块轻量本地缓存、S5 同步+通知集成、S6 总审计+真机验收清单、S7 卡片视觉精修去描边+双层立体影);各片独立审计完成;**主人真机验收待按 `docs/CHECKLIST.md` 执行**(⌘R;另 S7 双层影视觉待真机确认),随后由梅菲斯特统一收尾 commit。
+**S1–S8 全部 done**(S1 导航骨架+朋友圈、S2 故事书架+阅读器、S3 chat 聊天、S3P1 故事书 UI 精修、S3P2 定位 WiFi-SSID 加固、S4 见面+聊天背景只读渲染、S4.5 四模块轻量本地缓存、S5 同步+通知集成、S6 总审计+真机验收清单、S7 卡片视觉精修、S8 删 SSID 定位+手动地点三档);S8 已 commit,真机验收待主人按 `docs/CHECKLIST.md` A/B 段执行
 
 ## 主人拍板定稿(2026-12-27)
 - A1 架构:**全原生 SwiftUI**
@@ -98,6 +98,12 @@
 - **双层立体影**:新增 `DreamTheme.shadowAmbient`(light 0.29/0.22/0.16/0.12,dark white0/0.30)与 `shadowContact`(light 0.18/0.13/0.09/0.06,dark white0/0.24),与 `StoryView.swift:33-40` StoryPalette 逐值全等(抄值不 import);`clipShape` 后挂 `.shadow(ambient, radius: 18, x: 0, y: 10)` + `.shadow(contact, radius: 3, x: 0, y: 1.5)`,纸纹/排线在 clip 内、影在外
 - **验证**:clean build `/tmp/dl_dd_s7` → **BUILD SUCCEEDED**(0 error,0 新增 warning;既有 36 行/9 条基线);36 处调用(8 sketchCard+28 bentoCard)0 改动;`SketchCardModifier` 无 strokeBorder/ink 描边;无网络/POST 新增;独立子 agent 全新 session 只读审计 **PASS(0 Blocker/0 Major/0 Minor)**;无模拟器,双层影真机观感待主人验收;`docs/tasks/S7_DONE.md` 已写
 - **Status:** done (2026-12-28;DSH 执行完毕;独立审计 PASS;未实弹 POST;未 git commit;真机验收待主人)
+
+### S8: 定位方案切换(删 SSID 全链路 + 手动地点三档) 【done】
+- 任务书 `S8_TASK.md`(保持原位 `docs/tasks/S8_TASK.md`);起因=免费 Personal Team 无 `wifi-info` entitlement 真机构建必败,主人拍板弃 SSID/LAN 全路线;6 个 iOS 文件 +137/-443(模型/存取/采集/UI/entitlements 全清,grep 0 残留),`server/`/plist/pbxproj 零动
+- **手动地点模式**:`ManualPlaceMode` 三档(自动/在家/在单位)Settings Picker + HomeView「在家」chip;`dl_manual_place_mode` 持久化;手动档跳 GPS 拉取+围栏/显著位置事件静音(省电防漂移),上报 place=围栏语义(无缓存合成围栏中心坐标);对应围栏未启用回落 GPS 判定;旧 WiFi 登记数据启动清理;自动档与 HEAD 逐行等价(审计全文级对照)
+- **验证**:独立编译 BUILD SUCCEEDED(0 error,warning=既有 9 条基线);SSID grep 清零;审计 AUDIT PASS(0B/0M/3Minor);`docs/CHECKLIST.md` B 段改写为手动三档验收场景
+- **Status:** done (2026-12-28;DSH 执行完毕;亲自抽查+独立审计 PASS;未实弹 POST;已统一 commit;真机验收待主人按 CHECKLIST A1/B1-B3)
 
 ## DSH 执行规范(来自 dsh_xcode_sop)
 - 插件:~/.dsh/profiles/{web,headless}/node_modules/@zseven-w/dsh-xcode/(已 patch 两处,⚠npm reinstall 会抹 patch)

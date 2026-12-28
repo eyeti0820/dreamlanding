@@ -22,9 +22,9 @@ final class DreamConfigStore: ObservableObject {
     @Published var stationFences: [StationFence] {
         didSet { saveStationFences() }
     }
-    /// 已登记的 WiFi SSID（家 / 公司），SSID 判定优先级高于 GPS 围栏
-    @Published var registeredWiFis: [RegisteredWiFi] {
-        didSet { saveRegisteredWiFis() }
+    /// 手动地点模式：固定期间跳过 GPS 识别，上报地点取对应围栏语义
+    @Published var manualPlaceMode: ManualPlaceMode = .auto {
+        didSet { defaults.set(manualPlaceMode.rawValue, forKey: "dl_manual_place_mode") }
     }
     @Published var homeCity: String {
         didSet { defaults.set(homeCity, forKey: "dl_home_city") }
@@ -44,6 +44,10 @@ final class DreamConfigStore: ObservableObject {
         self.serverURL = defaults.string(forKey: "dl_server_url") ?? ""
         self.bearerToken = defaults.string(forKey: "dl_bearer_token") ?? ""
         self.homeCity = defaults.string(forKey: "dl_home_city") ?? ""
+        // 手动地点模式（家 / 公司 / 自动）
+        self.manualPlaceMode = ManualPlaceMode(rawValue: defaults.string(forKey: "dl_manual_place_mode") ?? "") ?? .auto
+        // 旧版 WiFi 登记数据不再使用，Init 时顺手清理一次
+        defaults.removeObject(forKey: "dl_registered_wifis")
         if defaults.object(forKey: "dl_parcel_notify_enabled") == nil {
             self.parcelNotifyEnabled = true
         } else {
@@ -79,30 +83,6 @@ final class DreamConfigStore: ObservableObject {
         } else {
             self.cachedSummary = nil
         }
-        if let wData = defaults.data(forKey: "dl_registered_wifis"),
-           let wDecoded = try? JSONDecoder().decode([LossyRegisteredWiFi].self, from: wData) {
-            // 逐条容错解码；规范化并去重（保留首次出现的标签），丢弃非法 kind / 空 SSID 条目
-            var seen = Set<String>()
-            self.registeredWiFis = wDecoded.compactMap { entry in
-                guard let item = entry.item,
-                      let ssid = Self.normalizedSSID(item.ssid),
-                      seen.insert(ssid).inserted else { return nil }
-                var normalized = item
-                normalized.ssid = ssid
-                return normalized
-            }
-        } else {
-            self.registeredWiFis = []
-        }
-    }
-
-    /// 逐条容错：单条坏数据不拖垮整张已登记 WiFi 表
-    private struct LossyRegisteredWiFi: Decodable {
-        let item: RegisteredWiFi?
-
-        init(from decoder: Decoder) throws {
-            item = try? RegisteredWiFi(from: decoder)
-        }
     }
 
     var isConfigured: Bool {
@@ -117,6 +97,15 @@ final class DreamConfigStore: ObservableObject {
             raw = "http://\(raw)"
         }
         return URL(string: raw)
+    }
+
+    /// 手动地点模式是否激活（非自动）
+    var isManualPlaceActive: Bool { manualPlaceMode != .auto }
+
+    /// 切换手动地点模式并持久化
+    func setManualPlaceMode(_ mode: ManualPlaceMode) {
+        manualPlaceMode = mode
+        defaults.set(mode.rawValue, forKey: "dl_manual_place_mode")
     }
 
     func applyConfigImport(rawText: String) -> Bool {
@@ -146,45 +135,6 @@ final class DreamConfigStore: ObservableObject {
     private func saveStationFences() {
         if let data = try? JSONEncoder().encode(stationFences) {
             defaults.set(data, forKey: "dl_station_fences")
-        }
-    }
-
-    // MARK: - 已登记 WiFi（家 / 公司）
-
-    /// 统一 SSID 规范化：去除首尾空白/换行；空串视为无效（读不到）
-    static func normalizedSSID(_ raw: String?) -> String? {
-        guard let raw else { return nil }
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
-    }
-
-    /// 登记/更新一个 SSID 的用途标签；返回规范化后的 SSID，输入无效返回 nil
-    @discardableResult
-    func registerWiFi(ssid raw: String, kind: WiFiPlaceKind) -> String? {
-        guard let ssid = Self.normalizedSSID(raw) else { return nil }
-        if let idx = registeredWiFis.firstIndex(where: { $0.ssid == ssid }) {
-            if registeredWiFis[idx].kind != kind {
-                registeredWiFis[idx].kind = kind
-            }
-        } else {
-            registeredWiFis.append(RegisteredWiFi(ssid: ssid, kind: kind))
-        }
-        return ssid
-    }
-
-    func removeWiFi(id: UUID) {
-        registeredWiFis.removeAll { $0.id == id }
-    }
-
-    /// 查询 SSID 已登记的用途标签；未登记/空值返回 nil（调用方回退 GPS 围栏）
-    func wifiKind(for raw: String?) -> WiFiPlaceKind? {
-        guard let ssid = Self.normalizedSSID(raw) else { return nil }
-        return registeredWiFis.first(where: { $0.ssid == ssid })?.kind
-    }
-
-    private func saveRegisteredWiFis() {
-        if let data = try? JSONEncoder().encode(registeredWiFis) {
-            defaults.set(data, forKey: "dl_registered_wifis")
         }
     }
 

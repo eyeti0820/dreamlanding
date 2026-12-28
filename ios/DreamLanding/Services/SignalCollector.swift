@@ -3,7 +3,6 @@ import CoreLocation
 import HealthKit
 import UIKit
 import Network
-import NetworkExtension
 import EventKit
 import UserNotifications
 
@@ -17,8 +16,6 @@ final class SignalCollector: NSObject, ObservableObject {
     @Published var lastSyncAt: String = "尚未同步"
     @Published var activeMonitoredRegionCount: Int = 0
     @Published var latestHealth: HealthSnapshot = HealthSnapshot()
-    /// 最近一次读取到的当前 WiFi SSID；nil 表示读不到（无 WiFi/未授权/系统限制/超时），判定自动回退 GPS 围栏
-    @Published private(set) var currentWiFiSSID: String? = nil
 
     struct HealthSnapshot: Equatable {
         var steps: Int? = nil
@@ -45,8 +42,6 @@ final class SignalCollector: NSObject, ObservableObject {
     private var lastReportedLocation: CLLocation?
     private var lastAutoReportAt: Date?
     private let geocoder = CLGeocoder()
-    private var wifiRefreshGeneration = 0
-    private var wifiFetchTask: Task<String?, Never>?
     private var cachedGeo: (lat: Double, lon: Double, city: String?, district: String?, poi: String?, at: Date)?
     private var stationRegions: [String: (name: String, radius: Double)] = [:]
 
@@ -91,68 +86,28 @@ final class SignalCollector: NSObject, ObservableObject {
             }
             Task { @MainActor in
                 guard let self else { return }
-                let changed = self.currentNetworkType != kind
                 self.currentNetworkType = kind
-                // 网络类型变化时顺带刷新 SSID；WiFi 下每次路径回调也刷新以捕捉换网
-                if changed || kind == "wifi" {
-                    await self.refreshCurrentWiFiSSID()
-                }
             }
         }
         pathMonitor.start(queue: DispatchQueue(label: "dl.netmon"))
     }
 
-    /// 读取当前 WiFi SSID 并刷新缓存，返回**最新一次**刷新的结果（nil 表示读不到）。
-    /// 定位未授权/非精确授权、无 WiFi、系统返回 nil、空串、超时等任何失败都只置 nil，不抛错不弹窗不阻塞。
-    /// 并发刷新采用“最新代次优先”：被更新刷新抢占的调用不会返回旧缓存，而是跟随等待最新任务的结果。
-    @discardableResult
-    func refreshCurrentWiFiSSID() async -> String? {
-        wifiRefreshGeneration += 1
-        let generation = wifiRefreshGeneration
-        let newTask: Task<String?, Never>
-        if canReadWiFiSSID {
-            newTask = Task { await WiFiSSIDReader.fetchCurrentSSID() }
-        } else {
-            currentWiFiSSID = nil
-            newTask = Task { nil }
-        }
-        wifiFetchTask = newTask
-
-        var task = newTask
-        var awaitedGeneration = generation
-        while true {
-            let value = await task.value
-            if awaitedGeneration == wifiRefreshGeneration {
-                currentWiFiSSID = value
-                return value
-            }
-            // 期间已有更新的刷新启动：改等最新任务，绝不把旧缓存或旧结果交给调用方
-            awaitedGeneration = wifiRefreshGeneration
-            task = wifiFetchTask ?? task
-        }
-    }
-
-    /// SSID 读取前置条件：沿用现有定位授权，不新增权限申请；系统要求精确位置授权
-    private var canReadWiFiSSID: Bool {
-        switch locationManager.authorizationStatus {
-        case .authorizedAlways, .authorizedWhenInUse:
-            return locationManager.accuracyAuthorization == .fullAccuracy
-        default:
-            return false
-        }
-    }
-
     func requestLocationPermission() {
         locationManager.requestAlwaysAuthorization()
         configureBackgroundLocationIfAvailable()
-        locationManager.requestLocation()
+        if !DreamConfigStore.shared.isManualPlaceActive {
+            locationManager.requestLocation()
+        }
     }
 
     /// App 回到前台时静默刷新围栏与节流上报
     func handleAppDidBecomeActive() {
         configureBackgroundLocationIfAvailable()
         updateFencesMonitoring(DreamConfigStore.shared.fences)
-        locationManager.requestLocation()
+        // 手动地点模式：跳过 GPS 拉取，上报仍按原节律进行
+        if !DreamConfigStore.shared.isManualPlaceActive {
+            locationManager.requestLocation()
+        }
         guard DreamConfigStore.shared.isConfigured else { return }
         if let last = lastAutoReportAt, Date().timeIntervalSince(last) < 90 {
             return
@@ -207,6 +162,8 @@ final class SignalCollector: NSObject, ObservableObject {
     /// 统一调度 iOS 单 App 最多 20 个地理围栏配额：
     /// 优先级：1) 家 & 当前有待取快递的驿站 -> 2) 高频自定义地点 -> 3) 其余启用驿站 -> 4) 普通自定义地点
     func updateFencesMonitoring(_ fences: [FencePlace]) {
+        // 手动地点模式：围栏事件静音，不重算/重装监控；切回自动时由调用方恢复
+        guard !DreamConfigStore.shared.isManualPlaceActive else { return }
         for region in locationManager.monitoredRegions {
             locationManager.stopMonitoring(for: region)
         }
@@ -284,7 +241,10 @@ final class SignalCollector: NSObject, ObservableObject {
     }
 
     func currentCoordinate() -> CLLocationCoordinate2D? {
-        locationManager.requestLocation()
+        // 手动地点模式：跳过一次性 GPS 拉取
+        if !DreamConfigStore.shared.isManualPlaceActive {
+            locationManager.requestLocation()
+        }
         return lastLocation?.coordinate ?? locationManager.location?.coordinate
     }
 
@@ -300,9 +260,10 @@ final class SignalCollector: NSObject, ObservableObject {
         default: batteryStateStr = "unknown"
         }
 
-        // 每次判定前实时读一次 SSID（失败安全置 nil，回退 GPS 围栏）；直接使用本次最新返回值判定
-        let freshSSID = await refreshCurrentWiFiSSID()
-        let placeInfo = resolvePlaceSemantic(ssid: freshSSID)
+        // 地点语义判定（手动地点模式优先，否则按 GPS 围栏自动判定）
+        let placeInfo = resolvePlaceSemantic()
+        // 手动地点模式跳过 GPS 拉取：若尚无定位缓存，用对应围栏中心坐标合成位置数据
+        let reportLocation = lastLocation ?? locationManager.location ?? manualPlaceFenceLocation()
         let healthSnap = await refreshHealthSnapshot()
         let steps = healthSnap.steps.map(Double.init)
         let hr = healthSnap.heartRateBpm.map(Double.init)
@@ -417,7 +378,7 @@ final class SignalCollector: NSObject, ObservableObject {
                 "district": geo.district ?? "",
                 "poi": geo.poi ?? ""
             ]
-            if let loc = lastLocation ?? locationManager.location {
+            if let loc = reportLocation {
                 placeDict["lat_approx"] = (loc.coordinate.latitude * 100).rounded() / 100
                 placeDict["lon_approx"] = (loc.coordinate.longitude * 100).rounded() / 100
             }
@@ -426,7 +387,7 @@ final class SignalCollector: NSObject, ObservableObject {
                 value: AnyCodable(placeDict),
                 observedAt: nowISO
             )
-        } else if let loc = lastLocation ?? locationManager.location {
+        } else if let loc = reportLocation {
             signals["location.place"] = SignalPayload(
                 status: placeInfo.status,
                 value: AnyCodable([
@@ -451,42 +412,18 @@ final class SignalCollector: NSObject, ObservableObject {
         lastSyncAt = DateFormatter.localizedString(from: Date(), dateStyle: .none, timeStyle: .short)
     }
 
+    /// 地点语义判定：手动固定模式优先（命中对应启用围栏时固定返回其语义），
+    /// 否则按 GPS 围栏自动判定。手动模式找不到对应围栏时安全回退 GPS 自动判定。
+    /// 返回类型与元组签名保持不变。
     private func resolvePlaceSemantic() -> (status: String, name: String, isHome: Bool) {
-        resolvePlaceSemantic(ssid: currentWiFiSSID)
-    }
-
-    /// `ssid` 直接由调用方传入：buildAndSendReport 传本次刷新的最新结果（绝不用并发旧缓存）；
-    /// 其他场景（位置更新刷新标签）传缓存值。nil / 未登记一律走原 GPS 围栏判定。
-    private func resolvePlaceSemantic(ssid: String?) -> (status: String, name: String, isHome: Bool) {
-        let fences = DreamConfigStore.shared.fences
-            .filter { $0.enabled }
-            .sorted { a, b in
-                if a.isHome != b.isHome { return a.isHome && !b.isHome }
-                return a.radiusMeters < b.radiusMeters
-            }
-
-        // 优先级 SSID > GPS 围栏：仅当读到当前 SSID 且已登记为家/公司 WiFi 时命中。
-        // 读不到 / 未登记 / 蜂窝 / 未授权等全部落到下方原 GPS 围栏判定。
-        if let ssid,
-           let kind = DreamConfigStore.shared.wifiKind(for: ssid) {
-            let name: String
-            let isHome: Bool
-            switch kind {
-            case .home:
-                // 取 isHome 围栏的名字；无家围栏则用「家」
-                name = Self.nonEmptyName(fences.first(where: { $0.isHome })?.name) ?? "家"
-                isHome = true
-            case .company:
-                // 公司围栏：显式 category=="company"，或非家且名称含「公司」的启用围栏；都没有则用「公司」
-                let companyFence = fences.first(where: { !$0.isHome && $0.category == "company" })
-                    ?? fences.first(where: { !$0.isHome && $0.name.contains("公司") })
-                name = Self.nonEmptyName(companyFence?.name) ?? "公司"
-                isHome = false
-            }
-            currentPlaceLabel = name
-            return ("ok", name, isHome)
+        // 手动地点模式分支（GPS 判定之前）
+        if let manual = manualPlaceMatch {
+            currentPlaceLabel = manual.name
+            return ("ok", manual.name, manual.isHome)
         }
 
+        // GPS 围栏自动判定（启用围栏：家优先，再按半径升序）
+        let fences = enabledSortedFences
         guard let loc = lastLocation ?? locationManager.location else {
             return ("no_data", "未定位", false)
         }
@@ -499,6 +436,39 @@ final class SignalCollector: NSObject, ObservableObject {
         }
         currentPlaceLabel = "外出中"
         return ("ok", "外出中", false)
+    }
+
+    /// 启用围栏：家优先，再按半径升序（自动判定与手动匹配共用）
+    private var enabledSortedFences: [FencePlace] {
+        DreamConfigStore.shared.fences
+            .filter { $0.enabled }
+            .sorted { a, b in
+                if a.isHome != b.isHome { return a.isHome && !b.isHome }
+                return a.radiusMeters < b.radiusMeters
+            }
+    }
+
+    /// 手动地点模式命中的启用围栏（家 / 公司规则沿用原分支语义）；
+    /// 未命中对应围栏返回 nil，由 resolvePlaceSemantic 回退 GPS 自动判定。
+    private var manualPlaceMatch: (name: String, isHome: Bool, latitude: Double, longitude: Double)? {
+        switch DreamConfigStore.shared.manualPlaceMode {
+        case .auto:
+            return nil
+        case .home:
+            guard let fence = enabledSortedFences.first(where: { $0.isHome }) else { return nil }
+            return (Self.nonEmptyName(fence.name) ?? "家", true, fence.latitude, fence.longitude)
+        case .company:
+            let fences = enabledSortedFences
+            guard let fence = fences.first(where: { !$0.isHome && $0.category == "company" })
+                ?? fences.first(where: { !$0.isHome && $0.name.contains("公司") }) else { return nil }
+            return (Self.nonEmptyName(fence.name) ?? "公司", false, fence.latitude, fence.longitude)
+        }
+    }
+
+    /// 手动地点模式对应围栏中心坐标（lastLocation 为空时合成上报位置）；未命中返回 nil
+    private func manualPlaceFenceLocation() -> CLLocation? {
+        guard let manual = manualPlaceMatch else { return nil }
+        return CLLocation(latitude: manual.latitude, longitude: manual.longitude)
     }
 
     private static func nonEmptyName(_ raw: String?) -> String? {
@@ -823,7 +793,8 @@ final class SignalCollector: NSObject, ObservableObject {
 
     // MARK: - 反向地理编码（城市/区/POI，带缓存，避免频繁请求）
     private func reverseGeocodeCurrent() async -> (city: String?, district: String?, poi: String?)? {
-        guard let loc = lastLocation ?? locationManager.location else { return nil }
+        // 手动地点模式：无 GPS 缓存时用对应围栏中心坐标兜底
+        guard let loc = lastLocation ?? locationManager.location ?? manualPlaceFenceLocation() else { return nil }
         if let c = cachedGeo,
            abs(c.lat - loc.coordinate.latitude) < 0.005,
            abs(c.lon - loc.coordinate.longitude) < 0.005,
@@ -919,14 +890,14 @@ extension SignalCollector: CLLocationManagerDelegate {
         Task { @MainActor in
             self.locationStatus = status
             self.configureBackgroundLocationIfAvailable()
-            // 授权/精度变化时立即刷新：不再满足条件会递增代次并清空缓存，防止旧 SSID 继续生效
-            await self.refreshCurrentWiFiSSID()
         }
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard let latest = locations.last else { return }
         Task { @MainActor in
+            // 手动地点模式：显著位置/定位更新静音，不重算地点、不触发采集上报
+            guard !DreamConfigStore.shared.isManualPlaceActive else { return }
             let prev = self.lastReportedLocation
             self.lastLocation = latest
             _ = self.resolvePlaceSemantic()
@@ -946,6 +917,8 @@ extension SignalCollector: CLLocationManagerDelegate {
     nonisolated func locationManager(_ manager: CLLocationManager, didEnterRegion region: CLRegion) {
         let rid = region.identifier
         Task { @MainActor in
+            // 手动地点模式：围栏进入事件静音（不重算、不提醒、不上报）
+            guard !DreamConfigStore.shared.isManualPlaceActive else { return }
             // 驿站围栏（identifier 以 station- 开头）→ 发本地取件提醒 + 正常上报
             if rid.hasPrefix("station-") {
                 if let info = self.stationRegions[rid] {
@@ -960,55 +933,11 @@ extension SignalCollector: CLLocationManagerDelegate {
 
     nonisolated func locationManager(_ manager: CLLocationManager, didExitRegion region: CLRegion) {
         Task { @MainActor in
+            // 手动地点模式：围栏离开事件静音（不重算、不上报）
+            guard !DreamConfigStore.shared.isManualPlaceActive else { return }
             try? await self.buildAndSendReport(triggerReason: "geofence_exit")
         }
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {}
-}
-
-// MARK: - WiFi SSID 读取（NEHotspotNetwork）
-
-/// 读取当前 WiFi SSID 的系统封装。
-/// 说明：Xcode 27 / iOS 19+ SDK 下 CNCopyCurrentNetworkInfo 恒返回 NULL 且已废弃，
-/// 故使用官方替代 NEHotspotNetwork.fetchCurrent（iOS 14+，部署目标 17.0）。
-/// 任一失败分支都返回 nil，由调用方完整回退 GPS 围栏逻辑：
-/// - 定位未授权/非精确授权（调用方前置检查）
-/// - 无 WiFi 连接（蜂窝/离线）
-/// - 系统返回 nil（缺 Access WiFi Information 能力 / 系统限制 / 模拟器）
-/// - SSID 为空串/纯空白
-/// - 系统回调超时（1s 兜底），不阻塞上报
-private enum WiFiSSIDReader {
-    static let timeout: TimeInterval = 1.0
-
-    static func fetchCurrentSSID() async -> String? {
-        await withCheckedContinuation { (continuation: CheckedContinuation<String?, Never>) in
-            let gate = SSIDResumeGate(continuation)
-            NEHotspotNetwork.fetchCurrent { network in
-                gate.resume(with: DreamConfigStore.normalizedSSID(network?.ssid))
-            }
-            // 超时兜底：即使系统回调始终不来，也在 timeout 后以 nil 恢复，绝不卡住上报
-            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + timeout) {
-                gate.resume(with: nil)
-            }
-        }
-    }
-}
-
-/// 保证 continuation 只 resume 一次（系统回调与超时定时器存在竞态）
-private final class SSIDResumeGate: @unchecked Sendable {
-    private let lock = NSLock()
-    private var continuation: CheckedContinuation<String?, Never>?
-
-    init(_ continuation: CheckedContinuation<String?, Never>) {
-        self.continuation = continuation
-    }
-
-    func resume(with value: String?) {
-        lock.lock()
-        let pending = continuation
-        continuation = nil
-        lock.unlock()
-        pending?.resume(returning: value)
-    }
 }
