@@ -59,7 +59,7 @@ struct ChatDigest: Decodable, Identifiable, Hashable {
 }
 
 /// 消息 meta：后端以 JSON 对象落库(可空)。未知字段忽略；error 字段非字符串时按失败处理。
-struct ChatMessageMeta: Decodable, Hashable {
+struct ChatMessageMeta: Codable, Hashable {
     let error: String?
     let vision: String?
     let dur: Double?
@@ -108,9 +108,20 @@ struct ChatMessageMeta: Decodable, Hashable {
             hasModeEvt = false
         }
     }
+
+    /// 本地缓存回环:仅 hasModeEvt 为真时写 mode_evt(解码端以“键存在且非 null”判定)。
+    func encode(to encoder: Encoder) throws {
+        var box = encoder.container(keyedBy: CodingKeys.self)
+        try box.encodeIfPresent(error, forKey: .error)
+        try box.encodeIfPresent(vision, forKey: .vision)
+        try box.encodeIfPresent(dur, forKey: .dur)
+        try box.encodeIfPresent(mode, forKey: .mode)
+        if hasModeEvt { try box.encode(true, forKey: .modeEvt) }
+        try box.encodeIfPresent(src, forKey: .src)
+    }
 }
 
-struct ChatMessage: Decodable, Identifiable, Hashable {
+struct ChatMessage: Codable, Identifiable, Hashable {
     let seq: Int
     let charId: String
     let role: String
@@ -178,6 +189,12 @@ struct ChatMessage: Decodable, Identifiable, Hashable {
     }
 
     func rebinding(seq: Int, ts: Double) -> ChatMessage {
+        ChatMessage(seq: seq, charId: charId, role: role, kind: kind, content: content,
+                    mediaPath: mediaPath, meta: meta, ts: ts)
+    }
+
+    /// 乐观行落地后按指定 meta 重建(meet 流本地乐观用户行补 meta.mode=meet，与云端 meetFilter 口径一致)。
+    func rebinding(seq: Int, ts: Double, meta: ChatMessageMeta) -> ChatMessage {
         ChatMessage(seq: seq, charId: charId, role: role, kind: kind, content: content,
                     mediaPath: mediaPath, meta: meta, ts: ts)
     }

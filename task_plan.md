@@ -7,7 +7,7 @@
 把家园「朋友圈/我们的故事」与「chat 聊天/见面」做进 DreamLanding iOS App(SwiftUI 原生),**对齐现有已上线功能、后端零改动**,与云端同一套库双向异步同步(微信/飞书式),消息提醒 App 直接收。
 
 ## Current Phase
-**S1 导航骨架+朋友圈 + S2 故事书架+阅读器 + S3 chat 聊天 + S3P1 故事书 UI 精修 + S3P2 定位 WiFi-SSID 加固 + S4 见面(全新 UI)+聊天背景只读渲染 已完成(独立审计 PASS,待主人真机验收);下一片 S5 同步+通知集成**
+**S1 导航骨架+朋友圈 + S2 故事书架+阅读器 + S3 chat 聊天 + S3P1 故事书 UI 精修 + S3P2 定位 WiFi-SSID 加固 + S4 见面(全新 UI)+聊天背景只读渲染 + S4.5 四模块轻量本地缓存 已完成(独立审计 PASS,待主人真机验收);下一片 S5 同步+通知集成**
 
 ## 主人拍板定稿(2026-12-27)
 - A1 架构:**全原生 SwiftUI**
@@ -69,6 +69,13 @@
 - **B 见面模式全新 UI(系统字体、非手帐)**:奶油画布+角色色低饱和光晕;磨玻璃 `.ultraThinMaterial`+高不透明托底+高光+双层柔和阴影大圆角;彩铅 Canvas 纹理底块;五角色马卡龙代表色(夏橙/秦红/黎蓝/沈紫/祁粉)+ user 统一奶咖燕麦;旁白括号=白底磨玻璃灰黑斜体,台词=角色马卡龙彩铅底块深墨字;聊天列表每角色「见面」贴纸入口 + 抽屉/设置「见面」页 `MeetHomeView`;赴约/换场景弹层两级级联照抄 web `CHAR_SCENES/MEET_COMMON/BASE_ROOMS`(6/5/3/3/4 组)+最近 3 条+自定义≤30 字+可选便签≤40 字;`MeetRoomView` 对话流(history `mode=meet` 20 条/页+首屏自动最多 10 页、滚动 `before_seq` 原始游标锚点翻页、2.5s poll 原始 since 推进、meetFilter、typing/时间 pill/err retry/乐观发送/`/new`/图片语音占位、不碰 ChatReadStore)
 - **mode 状态机与双流隔离**:`POST /api/mode` `{char_id,mode,scene,note,quiet:true}`(对齐 web openMeet/closeMeet/pickScene);enter/sceneUpdate/exit/retry 串行去重等待链;退出失败回滚+toast;4xx/ok=false 明确拒绝 vs 网络/超时/5xx/解码失败可能已落库区分;`MeetPendingExitStore` 持久化待纠偏;`ChatRoomViewModel` 进聊天室/发消息/重试前 GET `/api/mode` 实时对账(或 pending/列表快照 meet)→静默 POST chat quiet 纠偏(对齐 web openChat:702),成功仅 `ok==true && mode=="chat"` 清 pending;对账 task 去重/可取消/不闪空态
 - **Status:** done (2026-12-28;DSH 执行完毕;clean build `/tmp/dl_dd_s4_final3` + 审计独立 clean build `/tmp/dl_dd_s4_audit4` 均 BUILD SUCCEEDED 0 error,7 改+2 新文件 0 warning、既有 9 条 warning 不新增;WCAG 新配色实算全 ≥4.5(最低 4.84:1);场景清单脚本与 web 全等;parser 54 真实+500 fuzz=554/554;只读 GET 探针 config/mode/history/poll 双流互斥 0 重叠 + 背景 HEAD 200/ETag/LM/条件 GET 304;独立子 agent 只读审计初检 FAIL 1 Major(M1 残留 meet 无对账)→修复→复核 PASS with minors→修 4 项 minor→最终 **PASS**(无 Blocker/Major),采纳非阻塞硬化建议后再次 clean build 通过;未实弹任何 POST,未 git commit,HEAD 仍 `df9dc1a`;真机验收待主人)
+
+### S4.5: 四模块轻量本地 JSON 窗口缓存(chat/meet/朋友圈/小说) 【done】
+- 任务书 `S4P5_TASK.md`(已归档 `docs/tasks/S4P5_TASK.md`);后端零改动;新增 `Services/CacheStore.swift`(397 行,统一轻量工具);改 `ChatService/MomentsService/StoryService`(Codable 缓存回环)与 `ChatView/MeetView/MomentsView/StoryView`(先显后刷/合并竞态/落盘)+ `project.pbxproj`(手工注册 1 新文件,+4 行);未 git commit(HEAD 仍 `d604a6d`)
+- 缓存策略:窗口 chat/meet 每角色每流 30 条(`chat_<charId>.json`/`meet_<charId>.json`)、朋友圈 30 帖(`moments.json`)、小说书架(`stories.json`)+详情含目录(`story_<id>.json`)+每书最近读 3 章(`story_<id>_chapters.json`,新版覆盖旧版/超 3 删最旧);仅 `Library/Caches/dl_cache/` JSON,写时修剪 + load 规范化;媒体不落盘;无 CoreData/无手动清理入口;损坏/结构错 JSON 静默删文件重建
+- 行为:chat/meet 进页先显缓存(顶部“同步中…” pill,`initial:true` 首屏滚底)→后台 GET history `limit=30` 合并/替换(云端可见行为底,保留 optimistic pending 与会话新到行;meet 保留缓存可见行补窗口)→落盘 trim30;poll/发送新行继续落盘;beforeSeq 翻旧不入缓存;缓存满 30 初始化分页状态;朋友圈 mutationEpoch 合并本地操作;小说详情缓存缺失时章节缓存可重建目录断网续读;已读/阅读进度 UserDefaults 未动
+- 验证:clean build `/tmp/dl_dd_s45` BUILD SUCCEEDED(0 error,改动/新增文件 0 warning,既有 9 类 warning 不新增);模型/CacheStore/并发探针全 PASS;只读 GET 验证 moments limit=30 与 meet user 行 meta.mode=meet;子 agent 独立审计初检 **PASS with minors**(5 项)→全部修复→复核 **PASS**(无 Blocker/Major)
+- **Status:** done (2026-12-28;DSH 执行完毕;独立审计 PASS;未实弹任何 POST;未 git commit;真机验收待主人)
 
 ### S5: 同步+通知集成 【pending】
 - 打开 App 秒同步(scenePhase active 立即拉);前台快轮询(参照网页 2.5s/15s 分级)

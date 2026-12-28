@@ -310,3 +310,41 @@
   - 缓存说明:背景图 URL 实际由 `/chat` 前缀提供(`/media/bg/...` → `https://host/chat/media/bg/...`,根路径 404),`ChatService.assetURL` 已按 `/chat` 拼接;同 URL 共享同一文件;验证器优先 HEAD,不支持 HEAD 时退回条件 GET+sha256;旧未引用文件在配置刷新后 prune;验证失败不锁死会话、下次 prepare 重试
   - 残余非阻断:①S3 ChatView 既有发送键(白字 on #07C160)等旧 token 对比度未改(仅新状态卡改用 stateSecondaryText/stateActionGreen,避免扩大改动面,主人可后续统一加深);②Meet 语音消息仅展示「语音消息+时长」不播放(本片任务未要求,web meet 也按文本渲染),图片可展示;③`/api/mode` 持续失败而 `/api/msg` 可用时写请求补试一次后仍放行(极端部分故障下依赖下次对账);④Meet 不改 ChatReadStore,见面消息不清聊天红角标(保持双流隔离,如主人需要另定);⑤`ChatBackgroundStore` 索引/磁盘读写在主线程做小 JSON 同步写(图片数据 detached),极低频
   - 本次**未 git commit**,HEAD 仍 `df9dc1a`;根目录任务书已归档 `docs/tasks/`,根目录无任务书残留;`s4_dsh.log` 为本地过程日志(.gitignore),统一提交勿纳入;`dreamlanding_sop（作者）.md` 为既有未跟踪文档未动
+
+
+## 2026-12-28 Session 8:S4.5 四模块轻量本地 JSON 窗口缓存 执行完成(DSH)
+- 执行人:DSH(DeepSeek harness);任务书:S4P5_TASK.md(已归档 `docs/tasks/S4P5_TASK.md`);独立审计:子 agent 只读审计 **PASS with minors**(无 Blocker/Major;5 项 Minor 全修)→ 复核 **PASS**(5 项 Minor 全部关闭,无新增 Blocker/Major)
+- 范围/红线:新增 `ios/DreamLanding/Services/CacheStore.swift`;修改 `ChatService.swift`/`MomentsService.swift`/`StoryService.swift`/`ChatView.swift`/`MeetView.swift`/`MomentsView.swift`/`StoryView.swift`/`DreamLanding.xcodeproj/project.pbxproj`(手工注册 1 新文件,+4 行);`server/` 零改动;无任何 POST 实弹(运行期新增仅本地读写,验证期仅 2 次只读 GET:朋友圈 `limit=30` 与 chat history `mode=meet` 口径复核);未 git commit(HEAD 仍 `d604a6d`);未碰 `*.bak_*`;不新增 CoreData/手动清理入口/媒体文件落盘
+- 产出:
+  - **统一 CacheStore** `Services/CacheStore.swift`(397 行):仅 `Library/Caches/dl_cache/`;JSON 文本原子写;按模块分文件 `chat_<charId>.json` / `meet_<charId>.json` / `moments.json` / `stories.json` / `story_<id>.json` / `story_<id>_chapters.json`;charId 白名单 percent 编码 + 路径穿越校验;写时修剪 30/30/30、章节 3;load 防御规范化;非法 JSON/空文件/结构合法但缺关键字段均静默删文件返回空重建;NSRecursiveLock 线程安全;无任何媒体/清理 API
+  - **chat/meet**:每角色每流独立文件;VM init 同步读缓存先渲染(标 `isSyncing` → 顶部“同步中…” pill,`initial:true` 首屏滚底);后台 GET `/api/history?limit=30`(chat mode=chat / meet mode=meet) 以云端可见行为底合并:保留 optimistic pending + 本次会话新到(`freshSeqsThisSession`),meet 额外保留缓存可见行补足窗口;落盘 trim 30;poll/发送落地/`/new` 后 poll 新行同样落盘;翻旧 `beforeSeq`(`loadEarlier`)不写缓存;失败且已有缓存时静默保留(不 toast)、poll 继续;缓存满 30 初始化分页状态,断网恢复后仍可上滑翻旧;已读 UserDefaults 逻辑未动
+  - **朋友圈**:init 读 `moments.json` 先显 → 后台 `fetchPosts(limit:30)` 替换;mutationEpoch + mutationEpochByPost 合并保拉取期间本地发帖/点赞/评论不被旧快照覆盖;写时 trim 最新 30 帖;loadMore 同步期拦截、离线静默;apply 乐观更新同步落盘;图片继续在线 AsyncImage 不落盘
+  - **小说**:书架 `stories.json` 先显→后台 fetchStories 刷新;详情 `story_<id>.json`(含目录)目录页/直接续读阅读器先显→后台 fetchStory 刷新;正文 `story_<id>_chapters.json` 每本最近读 3 章(最近在前,覆盖同章新版并移最前,超 3 删最旧),阅读器 init 命中缓存秒显→后台 fetchChapter 新版覆盖;详情缓存缺失/损坏但章节缓存仍在时由章节缓存重建目录供断网续读;切换章节/取消旧响应双重校验;StoryProgress UserDefaults 未动
+  - **模型回环**:ChatMessageMeta/ChatMessage、MomentsLike/Comment/Post、StoryBook/ChapterSummary/ChapterFull 增 Codable;ChatMessageMeta 自定义 encode 仅 hasModeEvt 写 `mode_evt=true`;MomentsPost 自定义 encode 将 images 写回 `images_json` 数组;另外新增 `ChatMessage.rebinding(seq:ts:meta:)` 供 meet 乐观用户行落地补 `meta.mode=meet`;roundtrip 探针全 PASS
+- 验证:
+  - **编译**:`ios/` 下 `xcodebuild -project DreamLanding.xcodeproj -scheme DreamLanding -configuration Debug -destination "generic/platform=iOS Simulator" -derivedDataPath /tmp/dl_dd_s45 CODE_SIGNING_ALLOWED=NO OTHER_SWIFT_FLAGS='$(inherited) -disable-sandbox' clean build` → **BUILD SUCCEEDED**(exit 0,0 error);改动/新增文件 0 warning;既有 warning 9 类(双架构 36 行)与基线一致
+  - **本地探针**(隔离 `CFFIXED_USER_HOME`):模型/CacheStore 探针全 PASS(trim 30/30/30/3、覆盖/淘汰、非法 JSON/结构错 JSON 删除重建、charId 安全、meta mode_evt/images_json 回环、仅 JSON 文件无媒体);40 线程并发读写压力探针 PASS;只读 GET 复核:朋友圈 `limit=30` 返回 30 条信封;meet 原始行 user 消息 `meta.mode=meet`(4/4)与 chat user `meta.mode=chat`,据此统一 meet 缓存口径为 `isVisibleInMeet`
+  - **独立审计**:子 agent 只读审计初检 **PASS with minors**(0 Blocker/0 Major;5 Minor:①结构错但语法合法 JSON 宽松解码 ②仅章节缓存断网续读缺口 ③历史失败后分页状态未初始化 ④meet 缓存 isUser 口径放宽 ⑤重试期间历史响应闪回 error)→ 5 项全部修复(缓存最低字段校验+save 侧同步过滤/章节缓存重建目录/分页状态初始化/meet 乐观落地补 meta.mode=meet 并收紧过滤/errors excluding retryingSeqs)+ 额外 `storeRecentChapter` 输入校验 → 独立复核 **PASS**(5 Minor 全关闭,无新增 Blocker/Major);二次并行审计候选观察经复核:sinceSeq 高水位仅在服务端 seq 回滚极端场景有影响(服务端 seq 单调,可接受)、缺失 msgs/posts 的容错解码为既有 S3/S1 行为、取消守卫/主线程小 JSON 读盘为既有风格
+- **验收自检(S4P5_TASK §1-§4)**:
+  - [x] 窗口 30/30/30、章节 3;写时修剪;无手动清理入口
+  - [x] Caches/dl_cache 非 Documents;媒体不落盘;bg 既有缓存未动
+  - [x] chat/meet 每角色每流独立 JSON;先显缓存+同步中→后台 history limit=30 合并/替换→trim30;poll/发送落盘;beforeSeq 翻旧不入缓存;损坏静默重建;UserDefaults 已读未动
+  - [x] 朋友圈先显缓存→fetchPosts 替换→trim30;图片在线
+  - [x] 小说书架+详情+最近 3 章缓存,新版覆盖/最旧淘汰,进度未动,断网续读(含仅章节缓存边界)
+  - [x] 后端零改动;无 POST 实弹;未 git commit;新文件手动注册 pbxproj;编译 0 error 0 新 warning;独立审计 PASS;progress/task_plan 回写;任务书归档 docs/tasks/
+- **文件清单**:
+  - 新增 `ios/DreamLanding/Services/CacheStore.swift`
+  - 修改 `ios/DreamLanding/Services/ChatService.swift`
+  - 修改 `ios/DreamLanding/Services/MomentsService.swift`
+  - 修改 `ios/DreamLanding/Services/StoryService.swift`
+  - 修改 `ios/DreamLanding/Views/ChatView.swift`
+  - 修改 `ios/DreamLanding/Views/MeetView.swift`
+  - 修改 `ios/DreamLanding/Views/MomentsView.swift`
+  - 修改 `ios/DreamLanding/Views/StoryView.swift`
+  - 修改 `ios/DreamLanding.xcodeproj/project.pbxproj`(手工注册 1 新文件,+4 行)
+  - 归档 `docs/tasks/S4P5_TASK.md`(原根目录 S4P5_TASK.md 移动归档)
+- **遗留问题/说明**:
+  - 真机验收待主人:①五角色聊天/见面进页先显缓存+“同步中”pill→云端刷新;②断网重进四模块秒显缓存;③朋友圈点赞/评论/发帖后缓存更新;④小说读 4 章后只留最近 3 章、断网续读、云端重生成章节刷新覆盖;⑤Caches 被系统清理/清空后首次在线重建
+  - 运行期缓存读写在 VM/View init 与 poll/发送/点赞保存时同步小 JSON(单文件量级 ≤~65KB,主线程小操作,与既有 ChatBackgroundStore 风格一致);未做后台队列化(非任务要求,量级小)
+  - 缓存未存时间戳/版本号(按任务书轻量要求,仅载荷);跨版本字段变化由最低字段校验+静默丢弃重建兜底(更早结构的历史缓存可能被整体丢弃一次并在线重建)
+  - 本次**未 git commit**,HEAD 仍 `d604a6d`;根目录任务书已归档 `docs/tasks/`,根目录无 S4P5_TASK.md 残留;`s4p5_dsh.log` 为本地过程日志(.gitignore);`dreamlanding_sop（作者）.md` 为既有未跟踪文档未动;探针/日志均在 /tmp,不入库

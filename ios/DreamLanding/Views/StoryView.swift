@@ -531,8 +531,19 @@ private final class StoryShelfViewModel: ObservableObject {
     @Published var loadFailed = false
     /// 首次请求是否已有结果：避免 .task 启动前先闪一帧“书架还空着”
     @Published private(set) var hasLoadedOnce = false
+    @Published private(set) var isSyncing = false
 
     private var didLoad = false
+
+    init() {
+        // 进页先秒显书架缓存，再由 .task 后台拉云端替换
+        let cached = CacheStore.loadStories()
+        if !cached.isEmpty {
+            books = cached
+            hasLoadedOnce = true
+            isSyncing = true
+        }
+    }
 
     func loadIfNeeded() async {
         guard !didLoad else { return }
@@ -549,16 +560,21 @@ private final class StoryShelfViewModel: ObservableObject {
     private func load() async {
         guard !isLoading else { return }
         isLoading = true
-        defer { isLoading = false }
+        defer {
+            isLoading = false
+            isSyncing = false
+            hasLoadedOnce = true
+        }
         do {
             let list = try await StoryService.fetchStories()
+            guard !Task.isCancelled else { return }
             books = list
             loadFailed = false
+            CacheStore.saveStories(list)
         } catch {
-            // 静默降级：联网失败不弹窗；空书架显示占位 + 重试，已有列表保留旧数据
+            // 静默降级：联网失败不弹窗；空书架显示占位 + 重试，已有缓存/列表保留旧数据
             if books.isEmpty { loadFailed = true }
         }
-        hasLoadedOnce = true
     }
 }
 
@@ -737,7 +753,10 @@ struct StoryShelfView: View {
     /// 点书：读过 → 直接跳回上次章节；还没读过 → 进目录。
     private func openBook(_ book: StoryBook) {
         if let saved = progressStore.entry(for: book.id) {
-            // 已有目录缓存时直接带入，弱网也能续读；缓存为空则按需重新拉详情
+            // 已有目录缓存(内存或本地缓存)时直接带入，弱网也能续读；缓存为空则按需重新拉详情
+            if detailCache[book.id] == nil, let cached = CacheStore.loadStoryDetail(id: book.id) {
+                detailCache[book.id] = cached
+            }
             let cached = detailCache[book.id]?.chapterList
             let preloaded = (cached?.isEmpty == false) ? cached : nil
             readerReturnScreen = .shelf
@@ -873,7 +892,9 @@ private struct StoryDirectoryView: View {
         self.onBack = onBack
         self.onLoaded = onLoaded
         self.onOpenChapter = onOpenChapter
-        _detail = State(initialValue: cachedDetail)
+        // 无内存目录时先显本地详情缓存(含目录)，.task 再后台刷新
+        let resolvedDetail = cachedDetail ?? CacheStore.loadStoryDetail(id: book.id)
+        _detail = State(initialValue: resolvedDetail)
     }
 
     /// 只展示 kind=='chapter' 的正文(过滤 master_note 主人纸条)，按 idx 排序。
@@ -1096,6 +1117,9 @@ private struct StoryDirectoryView: View {
     private func loadIfNeeded(proxy: ScrollViewProxy) async {
         guard !didLoad else { return }
         didLoad = true
+        if detail != nil {
+            scrollToSavedIfNeeded(proxy: proxy)
+        }
         await fetch(proxy: proxy)
     }
 
@@ -1111,8 +1135,10 @@ private struct StoryDirectoryView: View {
         defer { isLoading = false }
         do {
             let fetched = try await StoryService.fetchStory(id: book.id)
+            guard !Task.isCancelled, fetched.id == book.id else { return }
             detail = fetched
             loadFailed = false
+            CacheStore.saveStoryDetail(fetched)
             onLoaded(fetched)
             scrollToSavedIfNeeded(proxy: proxy)
         } catch {
@@ -1225,7 +1251,38 @@ private struct StoryReaderHostView: View {
         _progressStore = ObservedObject(wrappedValue: progressStore)
         self.onBack = onBack
         self.onOpenDirectory = onOpenDirectory
-        _chapters = State(initialValue: preloadedChapters)
+        // 直接续读时没有预加载目录：先显本地详情缓存里的目录，.task 再后台刷新
+        let initialChapters: [StoryChapterSummary]?
+        if let preloadedChapters {
+            initialChapters = preloadedChapters
+        } else if let cachedDetail = CacheStore.loadStoryDetail(id: book.id), cachedDetail.chapters != nil {
+            initialChapters = cachedDetail.chapterList
+        } else {
+            // 详情缓存缺失/损坏但正文缓存仍在：用最近章节重建目录，断网也能续读
+            let cachedChapters = CacheStore.loadStoryChapters(storyId: book.id)
+            if !cachedChapters.isEmpty {
+                initialChapters = cachedChapters
+                    .map { chapter in
+                        StoryChapterSummary(
+                            id: chapter.id,
+                            idx: chapter.idx,
+                            kind: chapter.kind,
+                            authorSlug: chapter.authorSlug,
+                            title: chapter.title,
+                            summary: chapter.summary,
+                            createdAt: chapter.createdAt,
+                            chars: chapter.content.count
+                        )
+                    }
+                    .sorted { lhs, rhs in
+                        if lhs.idx != rhs.idx { return lhs.idx < rhs.idx }
+                        return lhs.id < rhs.id
+                    }
+            } else {
+                initialChapters = nil
+            }
+        }
+        _chapters = State(initialValue: initialChapters)
     }
 
     var body: some View {
@@ -1300,14 +1357,21 @@ private struct StoryReaderHostView: View {
     }
 
     private func loadChaptersIfNeeded() async {
-        guard chapters == nil, !isLoading else { return }
+        guard !isLoading else { return }
         isLoading = true
-        loadFailed = false
+        if chapters == nil { loadFailed = false }
         defer { isLoading = false }
         do {
             let detail = try await StoryService.fetchStory(id: book.id)
-            chapters = detail.chapterList
+            guard !Task.isCancelled, detail.id == book.id else { return }
+            CacheStore.saveStoryDetail(detail)
+            let fresh = detail.chapterList
+            loadFailed = false
+            if chapters == nil || chapters != fresh {
+                chapters = fresh
+            }
         } catch {
+            // 已有缓存目录则继续使用(先显后刷)；首次无目录才显示失败状态
             if chapters == nil { loadFailed = true }
         }
     }
@@ -1341,11 +1405,24 @@ private struct StoryReaderView: View {
         self.onBack = onBack
         self.onOpenDirectory = onOpenDirectory
         let saved = progressStore.entry(for: book.id)
-        _index = State(initialValue: Self.resolveStartIndex(
+        let startIndex = Self.resolveStartIndex(
             chapters: chapters,
             initialChapterId: initialChapterId,
             saved: saved
-        ))
+        )
+        _index = State(initialValue: startIndex)
+        // 进页先秒显该书的最近章节缓存(每本最多 3 章)，.task 再后台拉云端新版覆盖
+        let cachedChapters = CacheStore.loadStoryChapters(storyId: book.id)
+        var cachedMap: [Int: StoryChapterFull] = [:]
+        for chapter in cachedChapters {
+            cachedMap[chapter.id] = chapter
+        }
+        _cache = State(initialValue: cachedMap)
+        if chapters.indices.contains(startIndex), let cached = cachedMap[chapters[startIndex].id] {
+            _current = State(initialValue: cached)
+        } else {
+            _current = State(initialValue: nil)
+        }
     }
 
     private static func resolveStartIndex(chapters: [StoryChapterSummary],
@@ -1640,13 +1717,16 @@ private struct StoryReaderView: View {
     private func loadCurrentChapter() async {
         guard chapters.indices.contains(index) else { return }
         let chapter = chapters[index]
-        if let cached = cache[chapter.id] {
+        let cached = cache[chapter.id]
+        if let cached {
             current = cached
             loadFailed = false
-            return
+            // 命中缓存也刷新“最近读”顺序(断网续读同样计入最近 3 章)
+            CacheStore.storeRecentChapter(cached, storyId: book.id)
+        } else {
+            loadFailed = false
+            current = nil
         }
-        loadFailed = false
-        current = nil
         do {
             let full = try await StoryService.fetchChapter(storyId: book.id, chapterId: chapter.id)
             // 双重校验：任务未取消，且返回时仍停留在同一章（防切换章节时旧任务回写）
@@ -1654,13 +1734,17 @@ private struct StoryReaderView: View {
                   chapters.indices.contains(index),
                   chapters[index].id == chapter.id else { return }
             cache[chapter.id] = full
+            // 云端新版为准覆盖同章旧缓存，并移到最近 3 章最前(超 3 删最旧)
+            CacheStore.storeRecentChapter(full, storyId: book.id)
             current = full
+            loadFailed = false
             recordCurrentProgress()
         } catch {
             guard !Task.isCancelled,
                   chapters.indices.contains(index),
                   chapters[index].id == chapter.id else { return }
-            loadFailed = true
+            // 有缓存则继续展示缓存(断网可续读、不报错)；完全无缓存才显示加载失败
+            if cached == nil { loadFailed = true }
         }
     }
 }

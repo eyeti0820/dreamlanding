@@ -1484,6 +1484,8 @@ final class MeetRoomViewModel: ObservableObject {
     @Published private(set) var scene: String
     @Published private(set) var note: String
     @Published private(set) var isUpdatingScene = false
+    /// 进页先用本地缓存秒显、后台拉云端最新窗口期间为 true(UI 标记“同步中”)
+    @Published private(set) var isSyncing = false
 
     private var renderedSeqs = Set<Int>()
     private var sinceSeq = 0
@@ -1502,14 +1504,30 @@ final class MeetRoomViewModel: ObservableObject {
     private var exitSent = false
     private var exitSucceeded = false
     private var hasDisappeared = false
+    private var hadCacheOnEntry = false
+    private var freshSeqsThisSession = Set<Int>()
 
     private static let pageSize = 20
+    private static let latestWindowLimit = CacheStore.meetWindowLimit
     private static let pollIntervalNanos: UInt64 = 2_500_000_000
 
     init(digest: ChatDigest, initialScene: String, initialNote: String) {
         self.digest = digest
         self.scene = MeetSceneCatalog.normalizedScene(initialScene)
         self.note = MeetSceneCatalog.normalizedNote(initialNote)
+        // 进页先秒显本地见面流缓存(最多 30 条)，run() 并发后台刷新云端最新窗口
+        let cached = CacheStore.loadMeetMessages(charId: digest.charId)
+        if !cached.isEmpty {
+            messages = cached
+            renderedSeqs = Set(cached.map(\.seq))
+            sinceSeq = cached.last?.seq ?? 0
+            errorBySeq = Self.errors(in: cached)
+            firstRawSeq = cached.first?.seq ?? 0
+            // 缓存满了 30 条说明可能还有更早记录；云端刷新失败后仍可上滑在线翻旧(不入缓存)
+            hasMoreHistory = cached.count >= Self.latestWindowLimit
+            isSyncing = true
+            hadCacheOnEntry = true
+        }
     }
 
     // MARK: 主循环(进入见面 → 历史 → 2.5s poll)
@@ -1726,13 +1744,16 @@ final class MeetRoomViewModel: ObservableObject {
     private func loadLatestHistory() async {
         loadFailed = false
         isInitialLoading = true
-        defer { isInitialLoading = false }
+        defer {
+            isInitialLoading = false
+            isSyncing = false
+        }
 
         do {
             var fetched = try await ChatService.fetchHistory(
                 charId: charId,
                 beforeSeq: nil,
-                limit: Self.pageSize,
+                limit: Self.latestWindowLimit,
                 mode: "meet"
             )
             let latestRawMax = fetched.map(\.seq).max() ?? 0
@@ -1759,29 +1780,44 @@ final class MeetRoomViewModel: ObservableObject {
                 pages += 1
                 if earlier.count < Self.pageSize { break }
             }
+            guard !Task.isCancelled else { return }
 
-            let visible = visibleRows
-                .filter { !renderedSeqs.contains($0.seq) && $0.seq > 0 }
+            let cloudVisible = fetched
+                .filter { $0.isVisibleInMeet && $0.seq > 0 }
                 .sorted { $0.seq < $1.seq }
+
+            // 云端可见行覆盖同 seq；保留缓存中更早的可见行补足窗口，并保留本次会话新到的行(防覆盖竞态)
+            var bySeq: [Int: ChatMessage] = [:]
+            for message in messages
+            where message.seq > 0 && message.isVisibleInMeet
+                && (message.seq <= latestRawMax || freshSeqsThisSession.contains(message.seq)) {
+                bySeq[message.seq] = message
+            }
+            for message in cloudVisible {
+                bySeq[message.seq] = message
+            }
+            let mergedVisible = Array(bySeq.values.sorted { $0.seq < $1.seq }.suffix(Self.latestWindowLimit))
             let pending = messages.filter { $0.seq <= 0 }
-            messages = visible + pending
-            renderedSeqs = Set(visible.map(\.seq))
-            errorBySeq = Self.errors(in: visible)
+            messages = mergedVisible + pending
+            renderedSeqs = Set(mergedVisible.map(\.seq))
+            errorBySeq = Self.errors(in: mergedVisible, excluding: retryingSeqs)
             firstRawSeq = rawFirst
             hasMoreHistory = lastPageCount >= Self.pageSize && firstRawSeq > 1
             isTyping = false
+
+            CacheStore.saveMeetMessages(mergedVisible, charId: charId)
         } catch {
             if messages.filter({ $0.seq > 0 }).isEmpty {
                 loadFailed = true
-            } else {
+            } else if !hadCacheOnEntry {
                 showToast("加载见面记录失败")
             }
         }
     }
 
-    private static func errors(in messages: [ChatMessage]) -> [Int: String] {
+    private static func errors(in messages: [ChatMessage], excluding: Set<Int> = []) -> [Int: String] {
         var errors: [Int: String] = [:]
-        for message in messages {
+        for message in messages where !excluding.contains(message.seq) {
             if let raw = message.meta?.error {
                 errors[message.seq] = ChatDisplayError.message(from: raw)
             }
@@ -1862,6 +1898,7 @@ final class MeetRoomViewModel: ObservableObject {
         let since = sinceSeq
         do {
             let response = try await ChatService.poll(charId: charId, since: since, full: false)
+            guard !Task.isCancelled else { return }
             applyPoll(response, requestID: requestID)
         } catch {
             // 网络抖动静默，下一轮再试
@@ -1889,11 +1926,13 @@ final class MeetRoomViewModel: ObservableObject {
         if !fresh.isEmpty {
             for message in fresh {
                 renderedSeqs.insert(message.seq)
+                freshSeqsThisSession.insert(message.seq)
             }
             withAnimation(.easeOut(duration: 0.22)) {
                 messages.append(contentsOf: fresh)
             }
             sortMessages()
+            CacheStore.saveMeetMessages(messages, charId: charId)
         }
 
         if let lastRaw = response.msgs.map(\.seq).max() {
@@ -1945,18 +1984,25 @@ final class MeetRoomViewModel: ObservableObject {
                 showToast("发送失败：服务端未返回消息编号")
                 return
             }
+            freshSeqsThisSession.insert(realSeq)
 
             if renderedSeqs.contains(realSeq) {
                 messages.removeAll { $0.seq == optimisticSeq }
             } else if let index = messages.firstIndex(where: { $0.seq == optimisticSeq }) {
                 let serverTs = response.ts ?? Date().timeIntervalSince1970
-                messages[index] = messages[index].rebinding(seq: realSeq, ts: serverTs)
+                // 乐观用户行落地补 meta.mode=meet：与云端 meet 行口径一致，也能进 meet 缓存/断网回看
+                messages[index] = messages[index].rebinding(
+                    seq: realSeq,
+                    ts: serverTs,
+                    meta: messages[index].meta ?? ChatMessageMeta(mode: "meet")
+                )
                 renderedSeqs.insert(realSeq)
                 sortMessages()
             }
 
             sinceSeq = max(sinceSeq, realSeq)
             errorBySeq.removeValue(forKey: realSeq)
+            CacheStore.saveMeetMessages(messages, charId: charId)
             await pollOnce()
         } catch {
             messages.removeAll { $0.seq == optimisticSeq }
@@ -2353,7 +2399,8 @@ struct MeetRoomView: View {
                     .onPreferenceChange(MeetScrollMetricsKey.self) { metrics in
                         handleScrollMetrics(metrics, viewportHeight: geometry.size.height)
                     }
-                    .onChange(of: vm.messages.last?.id) { _, _ in
+                    // initial:true 覆盖“进页已带本地缓存”的首屏(此前无缓存时靠异步加载触发)
+                    .onChange(of: vm.messages.last?.id, initial: true) { _, _ in
                         guard let last = vm.messages.last else { return }
                         if !didInitialScroll {
                             didInitialScroll = true
@@ -2378,6 +2425,25 @@ struct MeetRoomView: View {
                     }
 
                     stateOverlay
+
+                    if vm.isSyncing {
+                        HStack(spacing: 5) {
+                            ProgressView()
+                                .controlSize(.mini)
+                                .tint(MeetPalette.glassSecondaryInk)
+                            Text("同步中…")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(MeetPalette.glassSecondaryInk)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .meetGlassChrome(Capsule())
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                        .padding(.top, 8)
+                        .allowsHitTesting(false)
+                        .accessibilityIdentifier("meet-sync-indicator")
+                        .accessibilityLabel("同步中")
+                    }
                 }
             }
         }

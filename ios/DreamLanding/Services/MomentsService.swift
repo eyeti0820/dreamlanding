@@ -26,7 +26,7 @@ struct MomentsActor: Decodable, Identifiable, Hashable {
     }
 }
 
-struct MomentsLike: Decodable, Identifiable, Hashable {
+struct MomentsLike: Codable, Identifiable, Hashable {
     let actorId: Int
     let name: String
     let createdAt: String
@@ -53,7 +53,7 @@ struct MomentsLike: Decodable, Identifiable, Hashable {
     }
 }
 
-struct MomentsComment: Decodable, Identifiable, Hashable {
+struct MomentsComment: Codable, Identifiable, Hashable {
     let id: Int
     let postId: Int
     let actorId: Int
@@ -86,7 +86,7 @@ struct MomentsComment: Decodable, Identifiable, Hashable {
     }
 }
 
-struct MomentsPost: Decodable, Identifiable, Hashable {
+struct MomentsPost: Codable, Identifiable, Hashable {
     let id: Int
     let actorId: Int
     let content: String
@@ -153,6 +153,21 @@ struct MomentsPost: Decodable, Identifiable, Hashable {
             }
             .prefix(9)
             .map { $0 }
+    }
+
+    /// 本地缓存回环:images 数组写回后端原始列为 images_json(解码端同时兼容数组/字符串)。
+    func encode(to encoder: Encoder) throws {
+        var box = encoder.container(keyedBy: CodingKeys.self)
+        try box.encode(id, forKey: .id)
+        try box.encode(actorId, forKey: .actorId)
+        try box.encode(content, forKey: .content)
+        try box.encode(images, forKey: .imagesJson)
+        try box.encodeIfPresent(genTaskId, forKey: .genTaskId)
+        try box.encode(createdAt, forKey: .createdAt)
+        try box.encode(authorName, forKey: .authorName)
+        try box.encode(authorType, forKey: .authorType)
+        try box.encode(comments, forKey: .comments)
+        try box.encode(likes, forKey: .likes)
     }
 
     func replacing(likes: [MomentsLike]? = nil, comments: [MomentsComment]? = nil) -> MomentsPost {

@@ -31,10 +31,22 @@ final class MomentsViewModel: ObservableObject {
     @Published var actionBusyPostIDs: Set<Int> = []
     @Published var toast: String?
     @Published var composeError: String?
+    /// 进页先秒显缓存、后台拉云端最新 30 帖期间为 true(期间不自动触发翻页请求)
+    @Published private(set) var isSyncing = false
 
     private var didLoadOnce = false
     private var toastToken = 0
+    private var mutationEpoch = 0
+    private var mutationEpochByPost: [Int: Int] = [:]
     private static let masterDefaultsKey = "moments_master_actor_id"
+
+    init() {
+        let cached = CacheStore.loadMomentsPosts()
+        if !cached.isEmpty {
+            posts = cached
+            isSyncing = true
+        }
+    }
 
     var masterId: Int? { master?.id }
 
@@ -43,6 +55,7 @@ final class MomentsViewModel: ObservableObject {
         didLoadOnce = true
         await loadActors(force: false)
         await loadFirstPage()
+        isSyncing = false
         // 首屏失败且没有数据时允许下次 .task 重新尝试
         if posts.isEmpty && loadFailed { didLoadOnce = false }
     }
@@ -78,26 +91,45 @@ final class MomentsViewModel: ObservableObject {
     private func loadFirstPage() async {
         guard !isInitialLoading else { return }
         isInitialLoading = true
-        defer { isInitialLoading = false }
+        let startEpoch = mutationEpoch
+        defer {
+            isInitialLoading = false
+            isSyncing = false
+        }
         do {
-            let response = try await MomentsService.fetchPosts(limit: 15)
-            let sorted = response.posts.sorted { $0.id > $1.id }
-            posts = sorted
-            hasMore = response.hasMore && !sorted.isEmpty
+            let response = try await MomentsService.fetchPosts(limit: CacheStore.momentsWindowLimit)
+            guard !Task.isCancelled else { return }
+            let fetched = response.posts.sorted { $0.id > $1.id }
+            let merged: [MomentsPost]
+            if mutationEpoch == startEpoch {
+                merged = fetched
+            } else {
+                // 拉取期间本地有新操作(发帖/点赞/评论)：保留这些较新的本地版本，避免被旧快照覆盖
+                var byId: [Int: MomentsPost] = [:]
+                for post in fetched { byId[post.id] = post }
+                for post in posts where (mutationEpochByPost[post.id] ?? 0) > startEpoch {
+                    byId[post.id] = post
+                }
+                merged = byId.values.sorted { $0.id > $1.id }
+            }
+            let trimmed = Array(merged.prefix(CacheStore.momentsWindowLimit))
+            posts = trimmed
+            hasMore = response.hasMore && !trimmed.isEmpty
             loadFailed = false
+            CacheStore.saveMomentsPosts(trimmed)
         } catch {
-            // 静默降级: 已有数据保留, 空列表显示占位
+            // 静默降级: 已有缓存/数据保留, 空列表显示占位
             if posts.isEmpty { loadFailed = true }
         }
     }
 
     func loadMoreIfNeeded(currentPost: MomentsPost) async {
-        guard let last = posts.last, currentPost.id == last.id else { return }
+        guard !isSyncing, let last = posts.last, currentPost.id == last.id else { return }
         await loadMore()
     }
 
     private func loadMore() async {
-        guard !isLoadingMore, !isInitialLoading, hasMore else { return }
+        guard !isLoadingMore, !isInitialLoading, !isSyncing, hasMore else { return }
         guard let oldestId = posts.map({ $0.id }).min() else { return }
         isLoadingMore = true
         defer { isLoadingMore = false }
@@ -108,6 +140,7 @@ final class MomentsViewModel: ObservableObject {
             if !fresh.isEmpty {
                 posts.append(contentsOf: fresh)
                 posts.sort { $0.id > $1.id }
+                persistTopPosts()
             }
             hasMore = response.hasMore && !response.posts.isEmpty
         } catch {
@@ -116,12 +149,21 @@ final class MomentsViewModel: ObservableObject {
     }
 
     private func apply(_ post: MomentsPost) {
+        mutationEpoch += 1
+        mutationEpochByPost[post.id] = mutationEpoch
         if let index = posts.firstIndex(where: { $0.id == post.id }) {
             posts[index] = post
         } else {
             posts.append(post)
             posts.sort { $0.id > $1.id }
         }
+        persistTopPosts()
+    }
+
+    /// 写时修剪 30:最新 30 帖写盘(含本地点赞/评论/新帖后的最新状态)。
+    private func persistTopPosts() {
+        let top = Array(posts.sorted { $0.id > $1.id }.prefix(CacheStore.momentsWindowLimit))
+        CacheStore.saveMomentsPosts(top)
     }
 
     // MARK: 发帖

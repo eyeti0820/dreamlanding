@@ -506,6 +506,8 @@ final class ChatRoomViewModel: ObservableObject {
     @Published private(set) var toast: String?
     @Published private(set) var restoreDraft: String?
     @Published private(set) var prependAnchor: PrependAnchor?
+    /// 进页先用本地缓存秒显、后台拉云端最新窗口期间为 true(UI 标记“同步中”)
+    @Published private(set) var isSyncing = false
 
     private var renderedSeqs = Set<Int>()
     private var sinceSeq = 0
@@ -518,12 +520,37 @@ final class ChatRoomViewModel: ObservableObject {
     private var modeReconcileTask: Task<Void, Never>?
     private var modeReconcileToken = UUID()
     private var hasReconciledMode = false
+    private var hadCacheOnEntry = false
+    private var freshSeqsThisSession = Set<Int>()
 
     private static let pageSize = 50
+    private static let latestWindowLimit = CacheStore.chatWindowLimit
     private static let pollIntervalNanos: UInt64 = 2_500_000_000
 
     init(digest: ChatDigest) {
         self.digest = digest
+        // 进页先秒显本地缓存(最多 30 条)，由 runLoop 后台再拉云端窗口替换
+        let cached = CacheStore.loadChatMessages(charId: digest.charId)
+        if !cached.isEmpty {
+            messages = cached
+            renderedSeqs = Set(cached.map(\.seq))
+            sinceSeq = cached.last?.seq ?? 0
+            errorBySeq = Self.errors(in: cached)
+            // 缓存满了 30 条说明可能还有更早消息；云端刷新失败后仍可上滑在线翻旧(不入缓存)
+            hasMoreHistory = cached.count >= Self.latestWindowLimit
+            isSyncing = true
+            hadCacheOnEntry = true
+        }
+    }
+
+    private static func errors(in messages: [ChatMessage], excluding: Set<Int> = []) -> [Int: String] {
+        var errors: [Int: String] = [:]
+        for message in messages where !excluding.contains(message.seq) {
+            if let raw = message.meta?.error {
+                errors[message.seq] = ChatDisplayError.message(from: raw)
+            }
+        }
+        return errors
     }
 
     // MARK: 轮询主循环(进入 2.5s 一轮；上滑翻页独立发起)
@@ -636,36 +663,50 @@ final class ChatRoomViewModel: ObservableObject {
     private func loadLatestHistory() async {
         loadFailed = false
         isInitialLoading = true
-        defer { isInitialLoading = false }
+        defer {
+            isInitialLoading = false
+            isSyncing = false
+        }
 
         do {
-            let fetched = try await ChatService.fetchHistory(charId: charId, beforeSeq: nil, limit: Self.pageSize)
-            let visible = fetched.filter { $0.isVisibleInChat }.sorted { $0.seq < $1.seq }
+            let fetched = try await ChatService.fetchHistory(
+                charId: charId,
+                beforeSeq: nil,
+                limit: Self.latestWindowLimit
+            )
+            guard !Task.isCancelled else { return }
+            let cloudVisible = fetched.filter { $0.isVisibleInChat }.sorted { $0.seq < $1.seq }
+            let cloudMaxSeq = max(fetched.map(\.seq).max() ?? 0, cloudVisible.map(\.seq).max() ?? 0)
+
+            // 云端最新窗口为准；只保留本地乐观 pending 与拉取期间本次会话新到的行(防先显后刷覆盖竞态)
+            var bySeq: [Int: ChatMessage] = [:]
+            for message in cloudVisible where message.seq > 0 {
+                bySeq[message.seq] = message
+            }
+            for message in messages
+            where message.seq > 0 && freshSeqsThisSession.contains(message.seq) && bySeq[message.seq] == nil {
+                bySeq[message.seq] = message
+            }
+            let merged = Array(bySeq.values.sorted { $0.seq < $1.seq }.suffix(Self.latestWindowLimit))
             let pending = messages.filter { $0.seq <= 0 }
 
-            messages = visible + pending
-            renderedSeqs = Set(visible.map(\.seq))
-            sinceSeq = fetched.last?.seq ?? 0
-
-            var errors: [Int: String] = [:]
-            for message in visible {
-                if let raw = message.meta?.error {
-                    errors[message.seq] = ChatDisplayError.message(from: raw)
-                }
-            }
-            errorBySeq = errors
-
-            hasMoreHistory = fetched.count >= Self.pageSize && !visible.isEmpty
+            messages = merged + pending
+            renderedSeqs = Set(merged.map(\.seq))
+            sinceSeq = max(sinceSeq, cloudMaxSeq)
+            errorBySeq = Self.errors(in: merged, excluding: retryingSeqs)
+            hasMoreHistory = fetched.count >= Self.latestWindowLimit && !merged.isEmpty
             isTyping = false
             staggerSeqs = []
 
-            if let lastVisible = visible.last?.seq {
+            CacheStore.saveChatMessages(merged, charId: charId)
+
+            if let lastVisible = merged.last?.seq {
                 ChatReadStore.markRead(charId: charId, seq: lastVisible)
             }
         } catch {
             if messages.filter({ $0.seq > 0 }).isEmpty {
                 loadFailed = true
-            } else {
+            } else if !hadCacheOnEntry {
                 showToast("加载聊天记录失败")
             }
         }
@@ -722,6 +763,7 @@ final class ChatRoomViewModel: ObservableObject {
         let since = sinceSeq
         do {
             let response = try await ChatService.poll(charId: charId, since: since, full: false)
+            guard !Task.isCancelled else { return }
             applyPoll(response, requestID: requestID)
         } catch {
             // 网络抖动静默，下一轮再试
@@ -750,9 +792,11 @@ final class ChatRoomViewModel: ObservableObject {
         if !fresh.isEmpty {
             for message in fresh {
                 renderedSeqs.insert(message.seq)
+                freshSeqsThisSession.insert(message.seq)
                 messages.append(message)
             }
             sortMessages()
+            CacheStore.saveChatMessages(messages, charId: charId)
             staggerSeqs = Set(fresh.map(\.seq))
             if let maxSeq = fresh.map(\.seq).max() {
                 ChatReadStore.markRead(charId: charId, seq: maxSeq)
@@ -812,6 +856,7 @@ final class ChatRoomViewModel: ObservableObject {
                 showToast("发送失败：服务端未返回消息编号")
                 return
             }
+            freshSeqsThisSession.insert(realSeq)
 
             if renderedSeqs.contains(realSeq) {
                 // 并发 poll 已先带回该行(服务端权威行已在列表)
@@ -826,6 +871,7 @@ final class ChatRoomViewModel: ObservableObject {
             sinceSeq = max(sinceSeq, realSeq)
             ChatReadStore.markRead(charId: charId, seq: realSeq)
             errorBySeq.removeValue(forKey: realSeq)
+            CacheStore.saveChatMessages(messages, charId: charId)
             await pollOnce()
         } catch {
             messages.removeAll { $0.seq == optimisticSeq }
@@ -1114,7 +1160,8 @@ struct ChatRoomView: View {
                     .onPreferenceChange(ChatScrollMetricsKey.self) { metrics in
                         handleScrollMetrics(metrics, viewportHeight: geometry.size.height)
                     }
-                    .onChange(of: vm.messages.last?.seq) { _, _ in
+                    // initial:true 覆盖“进页已带本地缓存”的首屏(此前无缓存时靠异步加载触发)
+                    .onChange(of: vm.messages.last?.seq, initial: true) { _, _ in
                         guard let last = vm.messages.last else { return }
                         if !didInitialScroll {
                             didInitialScroll = true
@@ -1139,6 +1186,29 @@ struct ChatRoomView: View {
                     }
 
                     stateOverlay
+
+                    if vm.isSyncing {
+                        HStack(spacing: 5) {
+                            ProgressView()
+                                .controlSize(.mini)
+                            Text("同步中…")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(ChatPalette.secondaryText)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(ChatPalette.listRow.opacity(0.94))
+                        .clipShape(Capsule())
+                        .overlay(
+                            Capsule().stroke(ChatPalette.divider, lineWidth: 0.5)
+                        )
+                        .shadow(color: Color.black.opacity(0.08), radius: 6, x: 0, y: 2)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                        .padding(.top, 8)
+                        .allowsHitTesting(false)
+                        .accessibilityIdentifier("chat-sync-indicator")
+                        .accessibilityLabel("同步中")
+                    }
                 }
             }
         }

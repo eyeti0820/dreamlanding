@@ -48,6 +48,7 @@
 		D5E2A1000000000000000008 /* ChatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5E2A1000000000000000007 /* ChatView.swift */; };
 		D5E2A100000000000000000A /* MeetService.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5E2A1000000000000000009 /* MeetService.swift */; };
 		D5E2A100000000000000000C /* MeetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5E2A100000000000000000B /* MeetView.swift */; };
+		D5E2A100000000000000000E /* CacheStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5E2A100000000000000000D /* CacheStore.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -117,6 +118,7 @@
 		D5E2A1000000000000000007 /* ChatView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ChatView.swift; path = DreamLanding/Views/ChatView.swift; sourceTree = "<group>"; };
 		D5E2A1000000000000000009 /* MeetService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MeetService.swift; path = DreamLanding/Services/MeetService.swift; sourceTree = "<group>"; };
 		D5E2A100000000000000000B /* MeetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MeetView.swift; path = DreamLanding/Views/MeetView.swift; sourceTree = "<group>"; };
+		D5E2A100000000000000000D /* CacheStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = CacheStore.swift; path = DreamLanding/Services/CacheStore.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -227,6 +229,7 @@
 				D5E2A1000000000000000001 /* StoryService.swift */,
 				D5E2A1000000000000000005 /* ChatService.swift */,
 				D5E2A1000000000000000009 /* MeetService.swift */,
+				D5E2A100000000000000000D /* CacheStore.swift */,
 			);
 			name = Services;
 			sourceTree = "<group>";
@@ -395,6 +398,7 @@
 				D5E2A1000000000000000008 /* ChatView.swift in Sources */,
 				D5E2A100000000000000000A /* MeetService.swift in Sources */,
 				D5E2A100000000000000000C /* MeetView.swift in Sources */,
+				D5E2A100000000000000000E /* CacheStore.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -4,7 +4,7 @@ import Combine
 // MARK: - 数据模型(字段对齐 GA家园系统 server/app/routers/stories.py)
 
 /// 故事书(列表项 / 详情共用)。列表接口返回 `{count, stories}` 对象，也兼容纯数组。
-struct StoryBook: Decodable, Identifiable, Hashable {
+struct StoryBook: Codable, Identifiable, Hashable {
     let id: Int
     let title: String
     let cast: [String]
@@ -77,7 +77,7 @@ struct StoryBook: Decodable, Identifiable, Hashable {
 }
 
 /// 目录章节(不含正文，只有字数 chars)。
-struct StoryChapterSummary: Decodable, Identifiable, Hashable {
+struct StoryChapterSummary: Codable, Identifiable, Hashable {
     let id: Int
     let idx: Int
     let kind: String
@@ -124,7 +124,7 @@ struct StoryChapterSummary: Decodable, Identifiable, Hashable {
 }
 
 /// 单章全文(`GET /api/stories/{sid}/chapters/{cid}` 才带 content)。
-struct StoryChapterFull: Decodable, Identifiable, Hashable {
+struct StoryChapterFull: Codable, Identifiable, Hashable {
     let id: Int
     let storyId: Int?
     let idx: Int
