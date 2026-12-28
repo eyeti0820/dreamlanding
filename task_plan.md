@@ -7,7 +7,7 @@
 把家园「朋友圈/我们的故事」与「chat 聊天/见面」做进 DreamLanding iOS App(SwiftUI 原生),**对齐现有已上线功能、后端零改动**,与云端同一套库双向异步同步(微信/飞书式),消息提醒 App 直接收。
 
 ## Current Phase
-**S1–S6 全部 done**(S1 导航骨架+朋友圈、S2 故事书架+阅读器、S3 chat 聊天、S3P1 故事书 UI 精修、S3P2 定位 WiFi-SSID 加固、S4 见面+聊天背景只读渲染、S4.5 四模块轻量本地缓存、S5 同步+通知集成、S6 总审计+真机验收清单);各片独立审计完成;**主人真机验收待按 `docs/CHECKLIST.md` 执行**(⌘R),随后由梅菲斯特统一收尾 commit。
+**S1–S7 全部 done**(S1 导航骨架+朋友圈、S2 故事书架+阅读器、S3 chat 聊天、S3P1 故事书 UI 精修、S3P2 定位 WiFi-SSID 加固、S4 见面+聊天背景只读渲染、S4.5 四模块轻量本地缓存、S5 同步+通知集成、S6 总审计+真机验收清单、S7 卡片视觉精修去描边+双层立体影);各片独立审计完成;**主人真机验收待按 `docs/CHECKLIST.md` 执行**(⌘R;另 S7 双层影视觉待真机确认),随后由梅菲斯特统一收尾 commit。
 
 ## 主人拍板定稿(2026-12-27)
 - A1 架构:**全原生 SwiftUI**
@@ -91,6 +91,13 @@
 - **红线终检(硬验证)**:`git diff ef22a55..HEAD -- server/` **非空(字面 FAIL)**——唯一来源为 S1 前既有 commit `3bfda48`(2026-12-27 14:31,五角色轮值 duty_name);`git diff 3bfda48..HEAD -- server/`/`9e83dd3..HEAD -- server/`/工作区均 0 行 → **S1–S6 服务端零改动成立**,基线口径待主人/梅菲斯特裁决(未回滚);全仓可达 POST 均为 S1–S4 既有产品写功能 + S1 前既有自动 report/sleep signal,S6 新增 0/实弹 0;无 APNs/p8/deviceToken/aps-environment;无 `*.bak_*` 被跟踪;pbxproj 34/34 app Swift + 5/5 widget 注册完整
 - **验证**:补丁后 `/tmp/dl_dd_s6` clean build → **BUILD SUCCEEDED**(0 error,0 新增 warning;36 行/9 条既有基线);独立子 agent 交叉复核(审计的审计):**0 Blocker;1 已修复 Major(Meet 缓存边界空翻,修后复核安全 PASS);1 项字面红线 FAIL(来源 S1 前 commit);其余 PASS + 低风险观察**
 - **Status:** done (2026-12-28;DSH 执行完毕;独立交叉复核 0 Blocker;未实弹 POST;未 git commit;主人真机验收待按 `docs/CHECKLIST.md` 执行)
+
+### S7: 卡片视觉精修(去 ink 边框 + 双层立体影,全 App 统一) 【done】
+- 任务书 `S7_TASK.md`(保持原位 `docs/tasks/S7_TASK.md`);纯视觉切片,仅改 `ios/DreamLanding/Models/DreamTheme.swift`(+17/-8,25 行 diff);`paperBackground`/`StoryView.swift`/`server/`/业务逻辑/`*.bak_*`/pbxproj/entitlements/Info.plist 均未动;`ios/` 无新增文件;未 git commit(HEAD 仍 `e46a3b1`)
+- **去描边**:`SketchCardModifier` 删除 `.overlay(...stroke(strokeColor, lineWidth: strokeWidth))` 与旧单影,清理内部 `strokeColor`/`strokeWidth`;`sketchCard(cornerRadius:)`/`bentoCard(color:cornerRadius:border:)` 对外签名保留(当前 28 处 bentoCard 调用均未传 `border:`),`inkBorder` 色定义保留供 29 处小控件 `.stroke(DreamTheme.inkBorder)`(只列不改,完整清单见 `docs/tasks/S7_DONE.md`/progress S7);保留 CrayonPaperFill/PencilHatch/fill/圆角/continuous
+- **双层立体影**:新增 `DreamTheme.shadowAmbient`(light 0.29/0.22/0.16/0.12,dark white0/0.30)与 `shadowContact`(light 0.18/0.13/0.09/0.06,dark white0/0.24),与 `StoryView.swift:33-40` StoryPalette 逐值全等(抄值不 import);`clipShape` 后挂 `.shadow(ambient, radius: 18, x: 0, y: 10)` + `.shadow(contact, radius: 3, x: 0, y: 1.5)`,纸纹/排线在 clip 内、影在外
+- **验证**:clean build `/tmp/dl_dd_s7` → **BUILD SUCCEEDED**(0 error,0 新增 warning;既有 36 行/9 条基线);36 处调用(8 sketchCard+28 bentoCard)0 改动;`SketchCardModifier` 无 strokeBorder/ink 描边;无网络/POST 新增;独立子 agent 全新 session 只读审计 **PASS(0 Blocker/0 Major/0 Minor)**;无模拟器,双层影真机观感待主人验收;`docs/tasks/S7_DONE.md` 已写
+- **Status:** done (2026-12-28;DSH 执行完毕;独立审计 PASS;未实弹 POST;未 git commit;真机验收待主人)
 
 ## DSH 执行规范(来自 dsh_xcode_sop)
 - 插件:~/.dsh/profiles/{web,headless}/node_modules/@zseven-w/dsh-xcode/(已 patch 两处,⚠npm reinstall 会抹 patch)

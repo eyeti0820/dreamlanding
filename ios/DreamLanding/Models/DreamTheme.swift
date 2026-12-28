@@ -32,6 +32,19 @@ enum DreamTheme {
             : UIColor(red: 0.16, green: 0.145, blue: 0.13, alpha: 0.16)
     })
 
+    // 卡片双层立体影(配方与 StoryView.StoryPalette 逐值一致,直接抄色值不 import)
+    static let shadowAmbient = Color(UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(white: 0, alpha: 0.30)
+            : UIColor(red: 0.29, green: 0.22, blue: 0.16, alpha: 0.12)
+    })
+
+    static let shadowContact = Color(UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(white: 0, alpha: 0.24)
+            : UIColor(red: 0.18, green: 0.13, blue: 0.09, alpha: 0.06)
+    })
+
     static let inkPrimary = Color(UIColor { traits in
         traits.userInterfaceStyle == .dark
             ? UIColor(red: 0.94, green: 0.92, blue: 0.88, alpha: 1.0)
@@ -336,8 +349,6 @@ struct CrayonPaperFill: View {
 struct SketchCardModifier: ViewModifier {
     var cornerRadius: CGFloat = 22
     var fillColor: Color = DreamTheme.cardBackground
-    var strokeColor: Color = DreamTheme.inkBorder
-    var strokeWidth: CGFloat = 1.0
     var hasPencilHatch: Bool = false
 
     func body(content: Content) -> some View {
@@ -355,11 +366,8 @@ struct SketchCardModifier: ViewModifier {
                 }
             )
             .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .stroke(strokeColor, lineWidth: strokeWidth)
-            )
-            .shadow(color: Color.black.opacity(0.035), radius: 8, x: 0, y: 3)
+            .shadow(color: DreamTheme.shadowAmbient, radius: 18, x: 0, y: 10)
+            .shadow(color: DreamTheme.shadowContact, radius: 3, x: 0, y: 1.5)
     }
 }
 
@@ -368,8 +376,9 @@ extension View {
         modifier(SketchCardModifier(cornerRadius: cornerRadius))
     }
 
+    // border 参数保留仅为兼容既有调用签名;卡片已统一去描边,不再参与绘制
     func bentoCard(color: Color, cornerRadius: CGFloat = 24, border: Color = DreamTheme.inkBorder) -> some View {
-        modifier(SketchCardModifier(cornerRadius: cornerRadius, fillColor: color, strokeColor: border, strokeWidth: 1.15, hasPencilHatch: true))
+        modifier(SketchCardModifier(cornerRadius: cornerRadius, fillColor: color, hasPencilHatch: true))
     }
 }
 

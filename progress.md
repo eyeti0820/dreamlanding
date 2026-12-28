@@ -482,3 +482,37 @@
   - 主人真机验收待执行:按 `docs/CHECKLIST.md` A→F 照单执行;若 `wifi-info` 签名报错按 A1 预案(移除 entitlement+登记纯手动/GPS 降级+立即报告)
   - 已知边界:无 APNs(App 被杀/后台不发新通知,锁屏仅收前台已投递本地通知);Meet 语音仅占位;用户不能发图/录语音;媒体不落盘;ChatList/MeetHome digest 不缓存;见面 deep_link 仅到见面首页;`settings`/`meet` 无内置通知;HomeFeed 既有通知含摘要;Meet 不推进聊天已读;summary 多处 force 可能多发只读 GET;进房准备期通知抑制窗口(15s 自愈);Meet 缓存跨度>200 raw 偶发空翻(10 页上限)
   - 收尾统一提交时勿漏未跟踪: `docs/CHECKLIST.md`、`docs/tasks/S6_TASK.md`(已归档)、以及 `MeetView.swift` 缝修复 + 本三件套改动;忽略 `s6_dsh.log`、`*.bak_*`、`dreamlanding_sop（作者）.md`
+
+
+## 2026-12-28 Session 11:S7 卡片视觉精修(去 ink 边框 + 双层立体影,全 App 统一) 执行完成(DSH)
+- 执行人:DSH(DeepSeek harness);任务书:`docs/tasks/S7_TASK.md`(保持原位);独立子 agent 全新 session 只读审计(未参与实现):**PASS(0 Blocker / 0 Major / 0 Minor)**;已写 `docs/tasks/S7_DONE.md` 摘要
+- 范围/红线:仅改 `ios/DreamLanding/Models/DreamTheme.swift`(+17/-8,25 行 diff);`paperBackground` 底色未动;`StoryView.swift`(StoryPalette/StoryGlass)未动;`server/` diff 0、无业务逻辑/网络请求变更;`*.bak_*`/pbxproj/entitlements/Info.plist 未动;`ios/` 下无新增文件;29 处小控件 `.stroke(DreamTheme.inkBorder)` 只列不改;未实弹 POST;未 git commit(HEAD 仍 `e46a3b1`)
+- 产出:
+  - 新增 `DreamTheme.shadowAmbient` / `DreamTheme.shadowContact`(`DreamTheme.swift:36-46`),light/dark 色值与 `StoryView.swift:33-40` `StoryPalette` 逐分量全等(直接抄色值不 import)
+  - `SketchCardModifier`(`DreamTheme.swift:349-371`):删除 `.overlay(...stroke(strokeColor, lineWidth: strokeWidth))` 描边与旧单影 `Color.black.opacity(0.035) radius 8 y 3`;清理内部 `strokeColor`/`strokeWidth` 属性;在 `clipShape(RoundedRectangle(...continuous))` 后挂双层影 `.shadow(color: DreamTheme.shadowAmbient, radius: 18, x: 0, y: 10)` + `.shadow(color: DreamTheme.shadowContact, radius: 3, x: 0, y: 1.5)`(与 `StoryGlassCardModifier` 同挂法,纸纹/排线在 clip 内、影在 clip 外)
+  - 保留 `CrayonPaperFill` 彩铅纸纹、`PencilHatchTexture` 铅笔排线、马卡龙填充色、`cornerRadius`(sketchCard 默认 22 / bentoCard 默认 24 及调用处显式半径不变)、continuous 圆角
+  - 描边参数取舍:`bentoCard(color:cornerRadius:border:)` 保留 `border` 参数签名兼容(当前 28 处调用均未传 `border:`),去描边后不再参与绘制;`inkBorder` 色定义保留供小控件使用
+- 验证:
+  - **编译**:`ios/` 下 `xcodebuild -project DreamLanding.xcodeproj -scheme DreamLanding -configuration Debug -destination "generic/platform=iOS Simulator" -derivedDataPath /tmp/dl_dd_s7 CODE_SIGNING_ALLOWED=NO OTHER_SWIFT_FLAGS='$(inherited) -disable-sandbox' clean build` → **BUILD SUCCEEDED**(exit 0,0 error);既有 warning 基线 36 行/9 条(PickupCodeParser 3、ShiftOCRParser 3、SignalCollector 2、SettingsView Map 1)未新增;`DreamTheme.swift` 0 warning
+  - **静态 grep**:`sketchCard(` 8 处 + `bentoCard(` 28 处 = 36 处调用分布于 7 个 View 文件(HomeView/ParcelsView/PeriodsView/ShiftsView/SmartHomeView/TodosView/WeatherView),调用处 0 改动(`git diff` 仅 DreamTheme.swift);`SketchCardModifier` 内无 `strokeBorder`/`strokeColor`/`strokeWidth`/`inkBorder`/`.overlay`,含双 shadow 参数 18/0/10 与 3/0/1.5,旧 `opacity(0.035)` 已无;`git diff -- server/` 0 行;`*.bak_*`/pbxproj/entitlements/Info.plist 无改动;无网络请求新增
+  - **独立审计**:子 agent 全新 session 只读审计(对照任务书 5 条红线 + 视觉参数逐值核对 + 调用处/逻辑无变化 + 构建日志核对) → **PASS,0 Blocker / 0 Major / 0 Minor**;提示:bentoCard `border` 保留但静默忽略(任务书允许的兼容取舍)、阴影色值手工复制(任务书要求不 import)、运行时观感待真机、29 处小控件描边待主人裁决
+  - **诚实边界**:本环境无模拟器运行时,未做运行时截图,双层立体影实际观感(暖杏纸底/深色模式)待主人晚上真机验收;未实弹任何 POST
+- 小控件 `.stroke(DreamTheme.inkBorder)` 清单(29 处,本次不改):
+  - `PeriodsView.swift:167`;`SettingsView.swift:75`;`TodosView.swift:68,77`;`HomeView.swift:157,264`;`ChatView.swift:352`
+  - `ParcelsView.swift:193,296,312,339,381,505`(505 为 `isSelecting ? terracotta : inkBorder`)
+  - `GaiaNavigation.swift:115,150,193,222,254`
+  - `SmartHomeView.swift:210,298,312,487,905,919,997`
+  - `ContentView.swift:170,224,302,325`(325 为 `isSelected ? inkPrimary.opacity(0.35) : inkBorder`)
+  - 非 stroke 的 inkBorder 引用同样未改:`PeriodsView.swift:218`、`TodosView.swift:147`(Divider)、`SmartHomeView.swift:877`(.fill)、`ContentView.swift:278`(.fill)、`DreamTheme.swift:380`(bentoCard 默认参数仅保留签名);`SketchIconBadge` 实际用 `inkPrimary` 描边不属于本清单
+- **验收自检(S7_TASK 验收标准 §1-§5)**:
+  - [x] clean build `/tmp/dl_dd_s7` BUILD SUCCEEDED,0 error,0 新增 warning(既有 36 行/9 条基线)
+  - [x] 静态确认调用处 0 改动;SketchCardModifier 无 strokeBorder/ink 描边、含双 shadow;参数兼容取舍已说明
+  - [x] 独立子 agent 全新 session 只读审计 **PASS**(0 Blocker/Major/Minor)
+  - [x] 诚实声明运行时视觉效果待主人真机验收
+  - [x] 无模拟器运行,未实弹任何 POST
+- **文件清单**:
+  - 修改 `ios/DreamLanding/Models/DreamTheme.swift`(+17/-8)
+  - 新增 `docs/tasks/S7_DONE.md`(摘要,任务书要求文档产出)
+  - 修改 `progress.md`(本段)、`task_plan.md`(S7 段 + Current Phase)
+  - 任务书 `docs/tasks/S7_TASK.md` 保持原位未改;未改 `server/`、`StoryView.swift`、pbxproj/entitlements/Info.plist、`*.bak_*`;未新增 Swift 文件;未 commit
+- **清理**:S7 自建 `/tmp/dl_dd_s7`、`/tmp/s7_build.log`、`/tmp/s7_dsh.log` 已清理,工作区无调试文件残留
