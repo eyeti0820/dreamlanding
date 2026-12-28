@@ -1,0 +1,799 @@
+import Foundation
+
+// MARK: - 数据模型(字段对齐 GA家园系统/Chat/chatapp.py 的 /chat/api/*)
+
+struct ChatDigest: Decodable, Identifiable, Hashable {
+    let charId: String
+    let name: String
+    let avatar: String
+    let lastSeq: Int
+    let lastKind: String?
+    let preview: String
+    let lastTs: Double?
+    let typing: Bool
+    let mode: String?
+    let scene: String?
+
+    var id: String { charId }
+
+    var displayName: String {
+        name.isEmpty ? ChatCast.name(for: charId) : name
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case name, avatar, preview, typing, mode, scene
+        case charId = "char_id"
+        case lastSeq = "last_seq"
+        case lastKind = "last_kind"
+        case lastTs = "last_ts"
+    }
+
+    init(charId: String, name: String, avatar: String = "", lastSeq: Int = 0,
+         lastKind: String? = nil, preview: String = "", lastTs: Double? = nil,
+         typing: Bool = false, mode: String? = nil, scene: String? = nil) {
+        self.charId = charId
+        self.name = name
+        self.avatar = avatar
+        self.lastSeq = lastSeq
+        self.lastKind = lastKind
+        self.preview = preview
+        self.lastTs = lastTs
+        self.typing = typing
+        self.mode = mode
+        self.scene = scene
+    }
+
+    init(from decoder: Decoder) throws {
+        let box = try decoder.container(keyedBy: CodingKeys.self)
+        charId = (try? box.decode(String.self, forKey: .charId)) ?? ""
+        name = (try? box.decode(String.self, forKey: .name)) ?? ""
+        avatar = (try? box.decode(String.self, forKey: .avatar)) ?? ""
+        lastSeq = (try? box.decode(Int.self, forKey: .lastSeq)) ?? 0
+        lastKind = try? box.decode(String.self, forKey: .lastKind)
+        preview = (try? box.decode(String.self, forKey: .preview)) ?? ""
+        lastTs = ChatDecode.double(box, .lastTs)
+        typing = ChatDecode.bool(box, .typing) ?? false
+        mode = try? box.decode(String.self, forKey: .mode)
+        scene = try? box.decode(String.self, forKey: .scene)
+    }
+}
+
+/// 消息 meta：后端以 JSON 对象落库(可空)。未知字段忽略；error 字段非字符串时按失败处理。
+struct ChatMessageMeta: Decodable, Hashable {
+    let error: String?
+    let vision: String?
+    let dur: Double?
+    let mode: String?
+    let hasModeEvt: Bool
+    let src: String?
+
+    enum CodingKeys: String, CodingKey {
+        case error, vision, dur, mode, src
+        case modeEvt = "mode_evt"
+    }
+
+    init(error: String? = nil, vision: String? = nil, dur: Double? = nil,
+         mode: String? = nil, hasModeEvt: Bool = false, src: String? = nil) {
+        self.error = error
+        self.vision = vision
+        self.dur = dur
+        self.mode = mode
+        self.hasModeEvt = hasModeEvt
+        self.src = src
+    }
+
+    init(from decoder: Decoder) throws {
+        let box = try decoder.container(keyedBy: CodingKeys.self)
+
+        if box.contains(.error) {
+            if (try? box.decodeNil(forKey: .error)) == true {
+                error = nil
+            } else if let raw = try? box.decode(String.self, forKey: .error) {
+                error = raw
+            } else {
+                // 非字符串/非 null 的 error 值仍代表失败
+                error = "回复失败"
+            }
+        } else {
+            error = nil
+        }
+
+        vision = try? box.decode(String.self, forKey: .vision)
+        dur = ChatDecode.double(box, .dur)
+        mode = try? box.decode(String.self, forKey: .mode)
+        src = try? box.decode(String.self, forKey: .src)
+        if box.contains(.modeEvt) {
+            hasModeEvt = (try? box.decodeNil(forKey: .modeEvt)) != true
+        } else {
+            hasModeEvt = false
+        }
+    }
+}
+
+struct ChatMessage: Decodable, Identifiable, Hashable {
+    let seq: Int
+    let charId: String
+    let role: String
+    let kind: String
+    let content: String
+    let mediaPath: String?
+    let meta: ChatMessageMeta?
+    let ts: Double
+
+    enum CodingKeys: String, CodingKey {
+        case seq, role, kind, content, meta, ts
+        case charId = "char_id"
+        case mediaPath = "media_path"
+    }
+
+    init(seq: Int, charId: String, role: String, kind: String, content: String,
+         mediaPath: String? = nil, meta: ChatMessageMeta? = nil, ts: Double = Date().timeIntervalSince1970) {
+        self.seq = seq
+        self.charId = charId
+        self.role = role
+        self.kind = kind
+        self.content = content
+        self.mediaPath = mediaPath
+        self.meta = meta
+        self.ts = ts
+    }
+
+    init(from decoder: Decoder) throws {
+        let box = try decoder.container(keyedBy: CodingKeys.self)
+        seq = (try? box.decode(Int.self, forKey: .seq)) ?? 0
+        charId = (try? box.decode(String.self, forKey: .charId)) ?? ""
+        role = (try? box.decode(String.self, forKey: .role)) ?? ""
+        kind = (try? box.decode(String.self, forKey: .kind)) ?? "text"
+        content = (try? box.decode(String.self, forKey: .content)) ?? ""
+        mediaPath = try? box.decode(String.self, forKey: .mediaPath)
+        ts = ChatDecode.double(box, .ts) ?? 0
+
+        // meta 线上是 JSON 对象或 null；同时兼容 JSON 字符串。
+        if let decoded = try? box.decode(ChatMessageMeta.self, forKey: .meta) {
+            meta = decoded
+        } else if let raw = try? box.decode(String.self, forKey: .meta),
+                  let data = raw.data(using: .utf8),
+                  let decoded = try? JSONDecoder().decode(ChatMessageMeta.self, from: data) {
+            meta = decoded
+        } else {
+            meta = nil
+        }
+    }
+
+    var id: Int { seq }
+    var isUser: Bool { role == "user" }
+    var isAssistant: Bool { role == "assistant" }
+    var isSystem: Bool { role == "system" || kind == "system" }
+    var isImage: Bool { kind == "image_in" || kind == "image_out" }
+    var isVoice: Bool { kind == "voice" }
+
+    /// 对齐后端 _CHAT_WHERE：聊天屏不显示 meet 行 / mode_evt 横幅 / “—— 意识同步…” 行。
+    var isVisibleInChat: Bool {
+        if let meta {
+            if meta.mode == "meet" { return false }
+            if meta.hasModeEvt { return false }
+        }
+        if content.hasPrefix("—— 意识同步") { return false }
+        return true
+    }
+
+    func rebinding(seq: Int, ts: Double) -> ChatMessage {
+        ChatMessage(seq: seq, charId: charId, role: role, kind: kind, content: content,
+                    mediaPath: mediaPath, meta: meta, ts: ts)
+    }
+}
+
+struct ChatErrSeq: Decodable, Hashable {
+    let seq: Int
+    let error: String
+
+    enum CodingKeys: String, CodingKey { case seq, error }
+
+    init(seq: Int, error: String) {
+        self.seq = seq
+        self.error = error
+    }
+
+    init(from decoder: Decoder) throws {
+        let box = try decoder.container(keyedBy: CodingKeys.self)
+        seq = (try? box.decode(Int.self, forKey: .seq)) ?? 0
+        error = (try? box.decode(String.self, forKey: .error)) ?? ""
+    }
+}
+
+struct ChatCharsResponse: Decodable {
+    let chars: [ChatDigest]
+
+    enum CodingKeys: String, CodingKey { case chars }
+
+    init(from decoder: Decoder) throws {
+        let box = try decoder.container(keyedBy: CodingKeys.self)
+        chars = (try? box.decode([ChatDigest].self, forKey: .chars)) ?? []
+    }
+}
+
+struct ChatHistoryResponse: Decodable {
+    let msgs: [ChatMessage]
+
+    enum CodingKeys: String, CodingKey { case msgs }
+
+    init(from decoder: Decoder) throws {
+        let box = try decoder.container(keyedBy: CodingKeys.self)
+        msgs = (try? box.decode([ChatMessage].self, forKey: .msgs)) ?? []
+    }
+}
+
+struct ChatPollResponse: Decodable {
+    let msgs: [ChatMessage]
+    let typing: Bool
+    let errSeqs: [ChatErrSeq]
+
+    enum CodingKeys: String, CodingKey {
+        case msgs, typing
+        case errSeqs = "err_seqs"
+    }
+
+    init(msgs: [ChatMessage], typing: Bool, errSeqs: [ChatErrSeq]) {
+        self.msgs = msgs
+        self.typing = typing
+        self.errSeqs = errSeqs
+    }
+
+    init(from decoder: Decoder) throws {
+        let box = try decoder.container(keyedBy: CodingKeys.self)
+        msgs = (try? box.decode([ChatMessage].self, forKey: .msgs)) ?? []
+        typing = ChatDecode.bool(box, .typing) ?? false
+        errSeqs = (try? box.decode([ChatErrSeq].self, forKey: .errSeqs)) ?? []
+    }
+}
+
+/// POST /api/msg 响应：普通消息 `{seq, job_id, ts}`；`/new` 指令 `{ok, is_new, seq, ts}`。
+struct ChatSendResponse: Decodable {
+    let seq: Int
+    let jobId: Int?
+    let ts: Double?
+    let isNew: Bool?
+
+    enum CodingKeys: String, CodingKey {
+        case seq, ts
+        case jobId = "job_id"
+        case isNew = "is_new"
+    }
+
+    init(seq: Int, jobId: Int? = nil, ts: Double? = nil, isNew: Bool? = nil) {
+        self.seq = seq
+        self.jobId = jobId
+        self.ts = ts
+        self.isNew = isNew
+    }
+
+    init(from decoder: Decoder) throws {
+        let box = try decoder.container(keyedBy: CodingKeys.self)
+        seq = (try? box.decode(Int.self, forKey: .seq)) ?? 0
+        jobId = try? box.decode(Int.self, forKey: .jobId)
+        ts = ChatDecode.double(box, .ts)
+        isNew = ChatDecode.bool(box, .isNew)
+    }
+}
+
+struct ChatRetryResponse: Decodable {
+    let ok: Bool?
+    let jobId: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case ok
+        case jobId = "job_id"
+    }
+
+    init(from decoder: Decoder) throws {
+        let box = try decoder.container(keyedBy: CodingKeys.self)
+        ok = ChatDecode.bool(box, .ok)
+        jobId = try? box.decode(Int.self, forKey: .jobId)
+    }
+}
+
+private struct ChatErrorBody: Decodable {
+    let error: String?
+}
+
+private struct ChatSendBody: Encodable {
+    let charId: String
+    let text: String
+    let imageSeqs: [Int]
+
+    enum CodingKeys: String, CodingKey {
+        case charId = "char_id"
+        case text
+        case imageSeqs = "image_seqs"
+    }
+}
+
+private struct ChatRetryBody: Encodable {
+    let charId: String
+    let seq: Int
+
+    enum CodingKeys: String, CodingKey {
+        case charId = "char_id"
+        case seq
+    }
+}
+
+private enum ChatDecode {
+    static func double<K: CodingKey>(_ box: KeyedDecodingContainer<K>, _ key: K) -> Double? {
+        if let value = try? box.decode(Double.self, forKey: key) { return value }
+        if let value = try? box.decode(Int.self, forKey: key) { return Double(value) }
+        if let raw = try? box.decode(String.self, forKey: key), let value = Double(raw) { return value }
+        return nil
+    }
+
+    static func bool<K: CodingKey>(_ box: KeyedDecodingContainer<K>, _ key: K) -> Bool? {
+        if let value = try? box.decode(Bool.self, forKey: key) { return value }
+        if let value = try? box.decode(Int.self, forKey: key) { return value != 0 }
+        return nil
+    }
+}
+
+// MARK: - 错误
+
+enum ChatServiceError: LocalizedError {
+    case badURL
+    case httpStatus(Int, String)
+    case decoding
+
+    var errorDescription: String? {
+        switch self {
+        case .badURL:
+            return "服务地址无效"
+        case .httpStatus(let code, let message):
+            return message.isEmpty ? "服务返回 \(code)" : "服务返回 \(code)：\(message)"
+        case .decoding:
+            return "数据解析失败"
+        }
+    }
+}
+
+enum ChatDisplayError {
+    /// err_seqs / meta.error 统一兜底文案(空串 → 回复失败)。
+    static func message(from raw: String?) -> String {
+        let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return trimmed.isEmpty ? "回复失败" : trimmed
+    }
+}
+
+// MARK: - Chat API(基址 = AppBranding.homeFeedBaseURL + /chat，无鉴权头；错误处理对齐 MomentsService)
+
+enum ChatService {
+    /// 线上 chat 挂在 `/chat/` 反代前缀下(chatapp 自剥 /chat)：API = /chat/api/*，媒体 = /chat/media/*。
+    static let baseURLString: String = {
+        var base = AppBranding.homeFeedBaseURL
+        while base.hasSuffix("/") { base.removeLast() }
+        return base + "/chat"
+    }()
+    private static let apiPrefix: String = baseURLString + "/api"
+    private static let defaultTimeout: TimeInterval = 12
+
+    /// 用户头像(探针实测 GET /chat/media/avatars/user.jpg = 200；/api/config.avatar_user 同值)。
+    static let userAvatarPath = "/media/avatars/user.jpg"
+
+    // MARK: URL 拼接
+    // 探针实测：digest.avatar = `/media/avatars/<char>.jpg`；
+    // 消息 media_path = `/media/in/...`、`/media/out/...`、`/media/voice/...m4a`；
+    // 统一拼在 `/chat` 下的媒体基址上 → `https://host/chat/media/...` = 200。
+
+    static func assetURL(for path: String?) -> URL? {
+        guard let raw = path?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
+            return nil
+        }
+        guard !raw.contains("..") else { return nil }
+        let suffix = raw.hasPrefix("/") ? raw : "/" + raw
+        let encoded = suffix.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? suffix
+        return URL(string: baseURLString + encoded)
+    }
+
+    static func avatarURL(for digest: ChatDigest) -> URL? {
+        assetURL(for: digest.avatar)
+    }
+
+    // MARK: 端点(仅 GET 用于轮询/历史；POST 仅在用户发消息/点重试时触发，编译与静态审计覆盖)
+
+    /// GET /chat/api/chars → 五角色会话摘要(last_seq/preview/last_ts/typing/avatar)。
+    static func fetchChars() async throws -> [ChatDigest] {
+        let data = try await perform(path: "/chars")
+        return try decode(ChatCharsResponse.self, from: data).chars
+    }
+
+    /// GET /chat/api/history?char_id=&before_seq=&limit=&mode=chat（mode=chat 必传，过滤 meet 行/横幅）。
+    static func fetchHistory(charId: String, beforeSeq: Int? = nil, limit: Int = 50) async throws -> [ChatMessage] {
+        var query = [
+            URLQueryItem(name: "char_id", value: charId),
+            URLQueryItem(name: "limit", value: String(max(1, min(limit, 100)))),
+            URLQueryItem(name: "mode", value: "chat"),
+        ]
+        if let beforeSeq, beforeSeq > 0 {
+            query.append(URLQueryItem(name: "before_seq", value: String(beforeSeq)))
+        }
+        let data = try await perform(path: "/history", query: query)
+        return try decode(ChatHistoryResponse.self, from: data).msgs
+    }
+
+    /// GET /chat/api/poll?char_id=&since=&full=0 → 增量消息 + typing + err_seqs。
+    static func poll(charId: String, since: Int, full: Bool = false) async throws -> ChatPollResponse {
+        let query = [
+            URLQueryItem(name: "char_id", value: charId),
+            URLQueryItem(name: "since", value: String(max(0, since))),
+            URLQueryItem(name: "full", value: full ? "1" : "0"),
+        ]
+        let data = try await perform(path: "/poll", query: query)
+        return try decode(ChatPollResponse.self, from: data)
+    }
+
+    /// POST /chat/api/msg body `{char_id, text, image_seqs[]}` → 202 `{seq, job_id, ts}`；`/new` → `{is_new, seq, ts}`。
+    /// ⚠ 写端点：S3 纪律禁止实弹探测，仅由用户在真机触发送出。
+    static func sendMessage(charId: String, text: String, imageSeqs: [Int] = []) async throws -> ChatSendResponse {
+        let body = ChatSendBody(charId: charId, text: text, imageSeqs: imageSeqs)
+        let payload = try JSONEncoder().encode(body)
+        let data = try await perform(path: "/msg", method: "POST", body: payload)
+        return try decode(ChatSendResponse.self, from: data)
+    }
+
+    /// POST /chat/api/retry body `{char_id, seq}` → 202 `{ok, job_id}`；失败消息红 ⚠️ 点击后调用。
+    /// ⚠ 写端点：S3 纪律禁止实弹探测，仅由用户在真机触发送出。
+    static func retry(charId: String, seq: Int) async throws -> ChatRetryResponse {
+        let body = ChatRetryBody(charId: charId, seq: seq)
+        let payload = try JSONEncoder().encode(body)
+        let data = try await perform(path: "/retry", method: "POST", body: payload)
+        return try decode(ChatRetryResponse.self, from: data)
+    }
+
+    // MARK: 网络底层(与 MomentsService 同构)
+
+    private static func perform(
+        path: String,
+        method: String = "GET",
+        query: [URLQueryItem] = [],
+        body: Data? = nil
+    ) async throws -> Data {
+        guard var components = URLComponents(string: apiPrefix + path) else {
+            throw ChatServiceError.badURL
+        }
+        if !query.isEmpty {
+            components.queryItems = query
+        }
+        guard let url = components.url else {
+            throw ChatServiceError.badURL
+        }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = method
+        request.timeoutInterval = defaultTimeout
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        // 探针确认 chat 无鉴权：不附加 Authorization / Bearer(与家园 7842 不同)。
+        if let body {
+            request.httpBody = body
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
+
+        let (data, response) = try await URLSession.shared.data(for: request)
+        if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+            throw ChatServiceError.httpStatus(http.statusCode, errorMessage(from: data))
+        }
+        return data
+    }
+
+    private static func errorMessage(from data: Data) -> String {
+        if let body = try? JSONDecoder().decode(ChatErrorBody.self, from: data),
+           let error = body.error, !error.isEmpty {
+            return error
+        }
+        return String(data: data.prefix(300), encoding: .utf8) ?? ""
+    }
+
+    private static func decode<T: Decodable>(_ type: T.Type, from data: Data) throws -> T {
+        do {
+            return try JSONDecoder().decode(type, from: data)
+        } catch {
+            throw ChatServiceError.decoding
+        }
+    }
+}
+
+// MARK: - 已读进度本地存储(UserDefaults 键 dl_chat_read_seq_<char_id>)
+
+enum ChatReadStore {
+    static let keyPrefix = "dl_chat_read_seq_"
+
+    static func storageKey(for charId: String) -> String {
+        keyPrefix + charId
+    }
+
+    /// 未写过返回 nil(用于首次播种基线，对齐网页 localStorage 首次写入 last_seq 防全局 seq 变海量未读)。
+    static func readSeq(for charId: String, defaults: UserDefaults = .standard) -> Int? {
+        let key = storageKey(for: charId)
+        guard defaults.object(forKey: key) != nil else { return nil }
+        return max(0, defaults.integer(forKey: key))
+    }
+
+    /// 首次见到该角色且本地无已读记录时，以当前 last_seq 作为已读基线(红角标从 0 起算)。
+    static func seedIfNeeded(charId: String, lastSeq: Int, defaults: UserDefaults = .standard) {
+        let key = storageKey(for: charId)
+        guard defaults.object(forKey: key) == nil else { return }
+        defaults.set(max(0, lastSeq), forKey: key)
+    }
+
+    /// 进入聊天室 / 渲染新消息时推进已读 seq(只增不减)。
+    static func markRead(charId: String, seq: Int, defaults: UserDefaults = .standard) {
+        let target = max(0, seq)
+        if let existing = readSeq(for: charId, defaults: defaults), existing >= target {
+            return
+        }
+        defaults.set(target, forKey: storageKey(for: charId))
+    }
+
+    /// 红角标 = max(0, digest.last_seq - 本地已读 seq)。
+    static func unreadCount(charId: String, lastSeq: Int, defaults: UserDefaults = .standard) -> Int {
+        guard let read = readSeq(for: charId, defaults: defaults) else { return 0 }
+        return max(0, lastSeq - read)
+    }
+}
+
+// MARK: - 角色映射与时间格式
+
+enum ChatCast {
+    static let names: [String: String] = [
+        "xiazhou": "夏以昼",
+        "shenxinghui": "沈星回",
+        "lishen": "黎深",
+        "qiyu": "祁煜",
+        "qinche": "秦彻",
+    ]
+
+    static func name(for charId: String) -> String {
+        names[charId] ?? charId
+    }
+}
+
+enum ChatTime {
+    private static let hmFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "HH:mm"
+        formatter.timeZone = .current
+        return formatter
+    }()
+
+    private static let monthDayTimeFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "M-d HH:mm"
+        formatter.timeZone = .current
+        return formatter
+    }()
+
+    private static let monthDayFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "M月d日"
+        formatter.timeZone = .current
+        return formatter
+    }()
+
+    /// 会话列表相对时间：刚刚 / N分钟前 / N小时前 / 昨天 / N天前 / M月d日。
+    static func relativeListTime(from ts: Double?, now: Date = Date()) -> String {
+        guard let ts, ts > 0 else { return "" }
+        let date = Date(timeIntervalSince1970: ts)
+        let diff = now.timeIntervalSince(date)
+        if diff < 60 { return "刚刚" }
+        if diff < 3600 { return "\(max(1, Int(diff / 60)))分钟前" }
+
+        let calendar = Calendar.current
+        let startNow = calendar.startOfDay(for: now)
+        let startDate = calendar.startOfDay(for: date)
+        let dayDiff = calendar.dateComponents([.day], from: startDate, to: startNow).day ?? 0
+        if dayDiff <= 0 {
+            return "\(max(1, Int(diff / 3600)))小时前"
+        }
+        if dayDiff == 1 {
+            return "昨天"
+        }
+        if dayDiff <= 7 {
+            return "\(dayDiff)天前"
+        }
+        return monthDayFormatter.string(from: date)
+    }
+
+    /// 聊天室内时间眉条(对齐 web fmtTime：今天 HH:mm，否则 M-d HH:mm)。
+    static func messageTime(from ts: Double, now: Date = Date()) -> String {
+        let date = Date(timeIntervalSince1970: ts)
+        if Calendar.current.isDate(date, inSameDayAs: now) {
+            return hmFormatter.string(from: date)
+        }
+        return monthDayTimeFormatter.string(from: date)
+    }
+}
+
+// MARK: - 角色消息切泡(逐行移植 Chat/web/index.html 的 tokenize / splitNormal / splitBubbles)
+
+enum ChatBubbleSplitter {
+    struct Segment: Equatable {
+        let text: String
+        let paren: Bool
+    }
+
+    private static let openClose: [Character: Character] = [
+        "(": ")", "（": "）", "【": "】", "[": "]",
+    ]
+    private static let endPunct: Set<Character> = [
+        "。", "！", "？", "…", "~", "!", "?", "．", "〜", "\n",
+    ]
+    private static let tailGlue: Set<Character> = [
+        "」", "』", "\"", "'", "）", ")", "】", "]",
+    ]
+
+    /// 归一化换行(2+ 连续 \n → 1 个)并去首尾空白(对齐 JS `replace(/\n{2,}/g,'\n').trim()`)。
+    static func normalize(_ raw: String) -> String {
+        var collapsed = ""
+        collapsed.reserveCapacity(raw.count)
+        var newlineRun = 0
+        for character in raw {
+            if character == "\n" {
+                newlineRun += 1
+                if newlineRun <= 1 { collapsed.append(character) }
+            } else {
+                newlineRun = 0
+                collapsed.append(character)
+            }
+        }
+        return trimEdge(collapsed)
+    }
+
+    /// 切泡主入口：括号段原子化单泡；普通段按句末标点切；<8字并入下段(括号不参与)；上限 6 泡。
+    static func split(_ raw: String) -> [Segment] {
+        let text = normalize(raw)
+        guard !text.isEmpty else {
+            return [Segment(text: "……", paren: false)]
+        }
+
+        var segs: [Segment] = []
+        for token in tokenize(text) {
+            if token.paren {
+                segs.append(token)
+            } else {
+                for piece in splitNormal(token.text) {
+                    let trimmed = trimEdge(piece)
+                    if !trimmed.isEmpty {
+                        segs.append(Segment(text: trimmed, paren: false))
+                    }
+                }
+            }
+        }
+
+        // <8字与下一段合并(括号泡不参与合并, 保持独立)
+        var changed = true
+        while changed {
+            changed = false
+            var index = 0
+            while index < segs.count - 1 {
+                if !segs[index].paren && !segs[index + 1].paren &&
+                    segs[index].text.replacingOccurrences(of: "\n", with: "").utf16.count < 8 {
+                    segs[index] = Segment(
+                        text: segs[index].text + "\n" + segs[index + 1].text,
+                        paren: false
+                    )
+                    segs.remove(at: index + 1)
+                    changed = true
+                    break
+                }
+                index += 1
+            }
+        }
+
+        // 上限 6 泡：反复合并“最短相邻”普通对(长度按 UTF-16 计数，与 web JS .length 对齐)
+        while segs.count > 6 {
+            var bestIndex = -1
+            var bestLength = Int.max
+            if segs.count >= 2 {
+                for index in 0..<(segs.count - 1) {
+                    if !segs[index].paren && !segs[index + 1].paren {
+                        let length = segs[index].text.utf16.count + segs[index + 1].text.utf16.count
+                        if length < bestLength {
+                            bestLength = length
+                            bestIndex = index
+                        }
+                    }
+                }
+            }
+            if bestIndex < 0 { break }
+            segs[bestIndex] = Segment(
+                text: segs[bestIndex].text + "\n" + segs[bestIndex + 1].text,
+                paren: false
+            )
+            segs.remove(at: bestIndex + 1)
+        }
+
+        return segs
+    }
+
+    /// 括号段原子化：按最外层配对，嵌套同型括号按深度匹配，未闭合从 "(" 到末尾整体一泡。
+    private static func tokenize(_ text: String) -> [Segment] {
+        let chars = Array(text)
+        let count = chars.count
+        var segments: [Segment] = []
+        var buffer = ""
+
+        func flush() {
+            if !trimEdge(buffer).isEmpty {
+                segments.append(Segment(text: buffer, paren: false))
+            }
+            buffer = ""
+        }
+
+        var index = 0
+        while index < count {
+            let character = chars[index]
+            if let close = openClose[character] {
+                flush()
+                var depth = 0
+                var probe = index
+                var closed = false
+                while probe < count {
+                    let current = chars[probe]
+                    if current == character {
+                        depth += 1
+                    } else if current == close {
+                        depth -= 1
+                        if depth == 0 {
+                            closed = true
+                            break
+                        }
+                    }
+                    probe += 1
+                }
+                if closed {
+                    segments.append(Segment(text: String(chars[index...probe]), paren: true))
+                    index = probe + 1
+                } else {
+                    segments.append(Segment(text: String(chars[index..<count]), paren: true))
+                    index = count
+                }
+            } else {
+                buffer.append(character)
+                index += 1
+            }
+        }
+        flush()
+        return segments
+    }
+
+    private static func splitNormal(_ text: String) -> [String] {
+        let chars = Array(text)
+        let count = chars.count
+        var result: [String] = []
+        var current = ""
+        var index = 0
+        while index < count {
+            let character = chars[index]
+            current.append(character)
+            if endPunct.contains(character) {
+                while index + 1 < count,
+                      endPunct.contains(chars[index + 1]) || tailGlue.contains(chars[index + 1]) {
+                    index += 1
+                    current.append(chars[index])
+                }
+                result.append(current)
+                current = ""
+            }
+            index += 1
+        }
+        if !trimEdge(current).isEmpty {
+            result.append(current)
+        }
+        return result
+    }
+
+    private static func trimEdge(_ text: String) -> String {
+        var set = CharacterSet.whitespacesAndNewlines
+        set.insert(charactersIn: "　")
+        return text.trimmingCharacters(in: set)
+    }
+}

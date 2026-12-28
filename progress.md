@@ -17,11 +17,11 @@
 ## 5-Question Reboot Check
 | Question | Answer |
 |----------|--------|
-| Where am I? | S2 故事书架+阅读器已执行完成(编译通过+独立审计 PASS+审计后修复复核 PASS+三件套已回写),待主人真机验收 |
-| Where am I going? | 主人真机验收 S2 → S3 chat → S4 见面 → S5 同步通知 → S6 总审计验收 |
+| Where am I? | S3 chat 聊天+会话列表+红角标 已执行完成(编译通过+只读探针+切泡 JS 对比+独立审计 PASS with minors[minors 已修复]),待主人真机验收 |
+| Where am I going? | 主人真机验收 S3 → S4 见面(重设计) → S5 同步通知 → S6 总审计验收 |
 | What's the goal? | 家园四页进 App,云端同套后端双向异步同步,提醒 App 直接收 |
-| What have I learned? | 见 findings.md;S1 补充:live moments API 可用、/api/actors master=6、images_json 为 JSON 字符串、DSH 沙箱构建需 derivedDataPath+disable-sandbox;S2 补充:/api/stories 实际返回 `{count,stories}` 信封、`chapter_count` 含 master_note 而 `chapter_by_chars` 只统计正文、章节 content 为真实换行、story 19=32 正文+6 纸条 |
-| What have I done? | 见上方 Session 1/2/3 记录(S1 新增 GaiaRoute/MomentsView/MomentsService;S2 新增 StoryService/StoryView 并把 stories 路由接真页;编译+只读探针+独立审计 PASS) |
+| What have I learned? | 见 findings.md;S1 补充:live moments API 可用、/api/actors master=6、images_json 为 JSON 字符串、DSH 沙箱构建需 derivedDataPath+disable-sandbox;S2 补充:/api/stories 实际返回 `{count,stories}` 信封、`chapter_count` 含 master_note 而 `chapter_by_chars` 只统计正文、章节 content 为真实换行、story 19=32 正文+6 纸条;S3 补充:chat API 基址=`homeFeedBaseURL+/chat`,无鉴权头,媒体 URL=基址+media_path(digest.avatar=`/media/avatars/<cid>.jpg`,voice=`/media/voice/*.opus.m4a` AAC 48k,out/in=`/media/out|in/*`),history 必带 mode=chat,poll 返回原始行含 meet 行(客户端按 _CHAT_WHERE 过滤且 since 按原始末行推进),err_seqs 为全量失败用户消息(meta.error),`/new` 返回 is_new 系统行,用户头像 `/media/avatars/user.jpg`(与 /api/config.avatar_user 一致) |
+| What have I done? | 见上方 Session 1/2/3/4 记录(S1 GaiaRoute/MomentsView/MomentsService;S2 StoryService/StoryView;S3 ChatService/ChatView+会话列表+聊天室+切泡/语音/图片/红角标;编译+只读探针+独立审计 PASS) |
 
 ## 2026-12-27(深夜)Session 1 续:主人拍板定稿
 - A1-A6 全落定(见 task_plan「主人拍板定稿」)
@@ -121,3 +121,58 @@
   - 阅读器仅字号三档/行距/上一下一章/自动进度,无分页、书签、笔记、自定义字体
   - 审计提示的既有非阻断点:若目录缓存过期且已读章节被后端删除,续读会停在单章加载失败直到进目录刷新(章节被删且无缓存时 resolveStartIndex 可按 idx 兜底)
   - 根目录 `S2_TASK.md` 与 `.dsh-xcode/`(插件产物)为未跟踪文件,统一提交时勿纳入;本次**未 git commit**,HEAD 仍 `9e83dd3`
+
+## 2026-12-28(凌晨)Session 4:S3 chat 聊天+会话列表+红角标 执行完成(DSH)
+- 执行人:DSH(DeepSeek harness);任务书:S3_TASK.md;独立审计:子 agent 只读审计 **PASS with minors**(无 blocker/major;clean derivedData 全量构建 + GET 探针 + JS↔Swift 切泡对比);审计后 6 项 minor 全部修复并 clean 重建通过
+- 红线/后端零改动:全程只读探针仅 GET(health/chars/history/poll/config/media);未发任何 POST(msg/retry/mode/upload/config,bg 全未调用);未改 GA家园系统、未重启/kill 8789、未碰 *.bak_*、未 git commit、未跑 gen_pbxproj.py;发送/重试/`/new` 链路仅编译+静态审计,真机由主人验收
+- 产出:
+  - **A 数据层** `Services/ChatService.swift`:
+    - 模型 ChatDigest(_digest 全字段)/ChatMessage(_msg_dict)/ChatMessageMeta(error/vision/dur/mode/mode_evt/src 容错解析,meta 兼容 JSON 字符串)/ChatErrSeq/ChatPollResponse/ChatSendResponse(is_new)/ChatRetryResponse;`isVisibleInChat` 对齐后端 _CHAT_WHERE(mode=meet / mode_evt / "—— 意识同步"前缀)
+    - ChatService:基址 `AppBranding.homeFeedBaseURL + "/chat"`、API `/chat/api`,无 Authorization 头;GET `/chars`、`/history`(必传 mode=chat,limit 1...100,before_seq>0)、`/poll`(since+full=0);POST `/msg`、`/retry` 仅用户动作调用;12s 超时/reloadIgnoringLocalCacheData/后端 `{error}` 提取,错误文案 "服务返回 code：message" 对齐 MomentsService;`assetURL` = `/chat`+path(防 `..`,探针=200)
+    - ChatReadStore:UserDefaults 键 `dl_chat_read_seq_<char_id>`,首次无键以当前 last_seq 播种基线(对齐 web 清库 1027-A,防全局 seq 变海量未读),unread=max(0,last_seq-read),markRead 只增不减;ChatTime 列表相对时间(刚刚/N分钟前/N小时前/昨天/N天前/M月d日)+ 室内眉条(HH:mm / M-d HH:mm);ChatCast 名字映射
+    - `ChatBubbleSplitter`:逐行移植 web tokenize/splitNormal/splitBubbles(括号最外层配对+同型嵌套+未闭合整体;句末标点+tail glue+\n;<8 字并入下段且括号不参与;≤6 泡合并最短相邻普通对;长度按 UTF-16 对齐 JS .length;空→"……")
+  - **B 会话列表页** `Views/ChatView.swift` `ChatListView`/`ChatListViewModel`:
+    - 五角色行=头像(AsyncImage,失败/空回退角色色块+末字)+名字+preview(typing 时蓝字"对方正在输入…")+相对时间+红角标(99+ 上限);15s 轮询 + 下拉刷新;空/加载/失败重试占位;点行 NavigationLink 进聊天室
+    - 进入聊天室即 `markRead(digest.lastSeq)` 清角标;历史末行与 poll 新可见消息继续推进已读;返回列表 onAppear 重读已读快照
+  - **C 聊天室页** `ChatRoomView`/`ChatRoomViewModel`:
+    - 顶栏头像+名字+返回;用户右绿泡/角色左白泡均带头像;系统提示居中灰 pill;>300s 时间眉条;角色文本按切泡分段(括号泡灰底灰字斜体),新到消息 300ms 逐泡弹出+pop 动画;历史消息直接全显
+    - 历史首次 50 条(`history?char_id&limit=50&mode=chat`);滚近顶部且内容可滚时自动 `before_seq` 加载更早 50 条,prependAnchor 把原首行锚回顶部;顶部"加载更早消息…"指示;无更多/空聊天/加载失败占位
+    - 输入框(1-4 行自适应)+发送;乐观 UI:同步追加本地用户消息(负序号临时 id)→POST /msg 返回 seq 后回填/去重;发送失败移除乐观泡+恢复草稿(输入框已有新内容则合并保留);isSending 防连点;`/new` 不作特判直接作为文本发送,服务端返回 is_new 后撤掉乐观泡并立即 poll 取回系统重置行
+    - 2.5s 轮询 `/poll?since=<maxRawSeq>&full=0`;过滤 meet/mode_evt/意识同步行(对齐 _CHAT_WHERE)且 since 始终按原始末行推进;renderedSeqs 去重;typing 气泡"正在输入…"(左头像+呼吸动画);新消息/typing 自动滚动仅当接近底部(或自己刚发送),上滑读历史不被强拉
+    - err_seqs 权威映射为红色 ⚠️ pill("⚠ error · 点击重试",lineLimit 3)点击调 POST /retry{char_id,seq};重试中按 seq 隐藏并记录 poll 序号守卫,防旧 poll 闪回/误清;重试失败恢复原错误文案
+    - voice:ChatAudioController(AVAudioPlayer(data:) 下载/播放/暂停/进度 100ms/时长 meta.dur 兜底/切换停止/离开停止/播完 deactivate AVAudioSession;仅 AVAudioPlayer 校验+播放成功后才入缓存,上限 12 条);voice 气泡播放键+进度条+`5"` 时长,URL=`/chat`+media_path
+    - image_out/image_in:AsyncImage 缩略图(≤180×240)+meta.vision 显示 "👁 已识图";点击 fullScreenCover 全屏查看(双指/双击缩放+拖动+关闭)
+  - **D 路由/工程**:`GaiaNavigation` chat 占位→`ChatListView()`(设置页 push,showsBack=true)与 `ChatListView(showsBack:false)`(抽屉 root),清 chat sliceTag/placeholderDescription;`ContentView` DreamTab.chat 副标题改 `GaiaRoute.chat.subtitle`;`project.pbxproj` 手工注册 2 文件(仅 app target,8 行);未跑 gen_pbxproj.py
+- 验证:
+  - **编译**:任务书命令 `xcodebuild -project DreamLanding.xcodeproj -scheme DreamLanding -configuration Debug -destination "generic/platform=iOS Simulator" -derivedDataPath /tmp/dl_dd_s3 OTHER_SWIFT_FLAGS='$(inherited) -disable-sandbox' build` → BUILD SUCCEEDED;最终代码另于全新 `/tmp/dl_dd_s3_final` clean 构建成功(0 error;ChatService/ChatView 0 warning;既有 warnings 未新增未处理);独立审计另用 `/tmp/dl_dd_s3_audit`、`/tmp/dl_dd_s3_audit2` clean 复验均 BUILD SUCCEEDED(退出码 0,新文件 0 warning)
+  - **只读探针**(仅 GET,无 Authorization):
+    - health 200(port 8789,5 chars);chars 200 五角色 last_seq 1296/1562/1452/1453/1438、avatar=/media/avatars/<cid>.jpg、typing=false、mode=chat
+    - history mode=chat:xiazhou/shenxinghui/lishen/qinche 各 50 条、qiyu 30 条;kinds text 218 / system 6 / image_out 4 / image_in 1 / voice 1;xiazhou before_seq=1223 取更早 50 条 seq 1173..1222 升序且均 <1223;qiyu poll since=1453 空 typing=false err_seqs=0
+    - qiyu full=1 原始 56 条 → isVisibleInChat 过滤后 30 条(隐藏 mode=meet 25 + mode_evt 1),与 history mode=chat 30 条一致
+    - voice media_path 实测 `/media/voice/1793628914093_703bf7_1793628872_28935.opus.m4a`,meta={dur:5.0,src:...};URL `/chat`+path HTTP 200 audio/mp4a-latm,afinfo 实测 AAC 48k 4.96s;image_out/image_in/avatars(5角色+user)URL 全 200;`/api/config` avatar_user=/media/avatars/user.jpg 与硬编码一致
+    - 真实源码 swiftc 探针:fetchChars/fetchHistory(含 beforeSeq)/poll 解码通过;ChatReadStore suite 回环(seed 基线→unread10→markRead 只增→清零,默认键 dl_chat_read_seq_xiazhou);meta error 空串/非串兜底"回复失败"、time 相对格式、assetURL 非法路径拦截
+    - 切泡 JS↔Swift 对比:按 web/index.html 原 JS(JXA 执行) vs ChatService 输出,审计 304 例 303 一致(唯一差异 emoji 长度口径,已改 utf16.count 修复);修复后 84 例(含 4 个 emoji 边界)84/84 + 300 例随机模糊 300/300 完全一致
+  - **独立审计**:子 agent 只读审计 **PASS with minors**(无 blocker/major;对照 S3_TASK §2 七项逐项 ✅;clean 构建成功;仅 GET 探针;红线全过);报告 6 项 minor 已全部修复并 clean 重建+探针复跑:①切泡长度改 utf16.count 对齐 JS ②retry 重试状态按 seq+轮询序号守卫防旧 poll 闪回/误清 ③自动滚底仅当接近底部或自己发送 ④HTTP 错误文案补"服务返回 code："前缀对齐 MomentsService ⑤发送失败草稿在输入框非空时合并保留 ⑥语音仅校验/播放成功后才缓存(+上限 12)且 stop/播完 deactivate AVAudioSession;审计附注(未改):splitter 每次 body 重算(性能)、用户头像路径硬编码(已探针 200 且与 config 一致)、红角标回退最多 15s、poll 失败静默
+- **验收自检(S3_TASK §2)**:
+  - [x] ① ChatService.swift 端点/基址/无鉴权/错误处理对齐 MomentsService
+  - [x] ② 会话列表五角色行(头像/名字/preview/相对时间/红角标 dl_chat_read_seq_<cid> 对比 digest.last_seq;点进即清;15s 轮询)
+  - [x] ③ 聊天室:微信气泡+头像、首次 50+上滑 before_seq、乐观 UI、typing "正在输入…"、err_seqs 红 ⚠️ 点击 retry、`/new` 当文本发、2.5s 轮询
+  - [x] ④ 角色消息切泡:括号原子化单泡灰斜体;句末标点;<8 字并入下段;≤6 泡;300ms 逐泡(JS 对比 384/384)
+  - [x] ⑤ voice 语音条+AVAudioPlayer 播放(URL=/chat+media_path,实测 m4a 200)
+  - [x] ⑥ image_out(及 image_in)缩略图+点击全屏查看
+  - [x] ⑦ avatar:digest.avatar → /chat/media/avatars/<cid>.jpg(实测 200)+失败色块回退;用户头像 /media/avatars/user.jpg
+- **文件清单**:
+  - 新增 `ios/DreamLanding/Services/ChatService.swift`
+  - 新增 `ios/DreamLanding/Views/ChatView.swift`
+  - 修改 `ios/DreamLanding/Views/GaiaNavigation.swift`(chat 占位→ChatListView 两处;清 chat sliceTag/placeholderDescription)
+  - 修改 `ios/DreamLanding/ContentView.swift`(DreamTab.chat 副标题)
+  - 修改 `ios/DreamLanding.xcodeproj/project.pbxproj`(手工注册 2 个新文件,仅 app target,8 行)
+  - 归档 `docs/tasks/S3_TASK.md`(原仓库根 S3_TASK.md 移动归档)
+- **遗留问题/说明**:
+  - 真机视觉/交互验收待主人 Xcode ⌘R;本环境 iOS Simulator devices=0(真机已配对未安装),未做运行时 UI/写操作实测;发消息/重试/`/new` 按红线仅编译+静态审计,未实弹
+  - 范围说明:S3_TASK §2 未包含的用户发图上传(/api/upload,image_seqs 当前恒传 [])与换底图(/api/config/bg 无 UI)未实现(旧 task_plan 文本提及),也未新增任何 upload/mode/config 写客户端方法;是否纳入后续由主人/上游定
+  - meet 模式 quiet 纠偏 POST 未做(红线,S4 处理);聊天室按 mode=chat 过滤 meet 行,若角色后端处于 meet 态仍显示 chat 流
+  - 首装/清数据后无已读键时以当前 last_seq 播种基线(与 web 一致,红角标从 0 起算);之后新消息 last_seq 增长才出角标
+  - 未做:离线消息缓存、消息删除(DELETE/msg_del)、世界书、搜索、用户录音(主人边界明确不做)、长按菜单;任务书未要求
+  - 审计附注性能项未改:切泡每次 body 重算(文本量小);列表返回时角标清除依赖 onAppear/15s 刷新(极端延迟≤15s);poll 失败静默保持上一 typing
+  - 根目录 `S3_TASK.md` 已归档 docs/tasks/,根目录无任务书残留;本次**未 git commit**,HEAD 仍 `513df32`;`ios/.dsh-xcode/` 与 `s3_dsh.log`(.gitignore)为本地产物,统一提交勿纳入

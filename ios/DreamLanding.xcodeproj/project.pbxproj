@@ -44,6 +44,8 @@
 		3FDB738A4E6ABD288E22F7BA /* MomentsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CC72597A4514C982511F40D /* MomentsView.swift */; };
 		D5E2A1000000000000000002 /* StoryService.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5E2A1000000000000000001 /* StoryService.swift */; };
 		D5E2A1000000000000000004 /* StoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5E2A1000000000000000003 /* StoryView.swift */; };
+		D5E2A1000000000000000006 /* ChatService.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5E2A1000000000000000005 /* ChatService.swift */; };
+		D5E2A1000000000000000008 /* ChatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5E2A1000000000000000007 /* ChatView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -109,6 +111,8 @@
 		5CC72597A4514C982511F40D /* MomentsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MomentsView.swift; path = DreamLanding/Views/MomentsView.swift; sourceTree = "<group>"; };
 		D5E2A1000000000000000001 /* StoryService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = StoryService.swift; path = DreamLanding/Services/StoryService.swift; sourceTree = "<group>"; };
 		D5E2A1000000000000000003 /* StoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = StoryView.swift; path = DreamLanding/Views/StoryView.swift; sourceTree = "<group>"; };
+		D5E2A1000000000000000005 /* ChatService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ChatService.swift; path = DreamLanding/Services/ChatService.swift; sourceTree = "<group>"; };
+		D5E2A1000000000000000007 /* ChatView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ChatView.swift; path = DreamLanding/Views/ChatView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -217,6 +221,7 @@
 				3D5D3B65A0D141DF0458EC9B /* SignalCollector.swift */,
 				D11E18361084776203DB4929 /* MomentsService.swift */,
 				D5E2A1000000000000000001 /* StoryService.swift */,
+				D5E2A1000000000000000005 /* ChatService.swift */,
 			);
 			name = Services;
 			sourceTree = "<group>";
@@ -235,6 +240,7 @@
 				B3B8EC04F83653F973737F21 /* GaiaNavigation.swift */,
 				5CC72597A4514C982511F40D /* MomentsView.swift */,
 				D5E2A1000000000000000003 /* StoryView.swift */,
+				D5E2A1000000000000000007 /* ChatView.swift */,
 			);
 			name = Views;
 			sourceTree = "<group>";
@@ -379,6 +385,8 @@
 				3FDB738A4E6ABD288E22F7BA /* MomentsView.swift in Sources */,
 				D5E2A1000000000000000002 /* StoryService.swift in Sources */,
 				D5E2A1000000000000000004 /* StoryView.swift in Sources */,
+				D5E2A1000000000000000006 /* ChatService.swift in Sources */,
+				D5E2A1000000000000000008 /* ChatView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

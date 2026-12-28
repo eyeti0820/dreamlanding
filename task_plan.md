@@ -7,7 +7,7 @@
 把家园「朋友圈/我们的故事」与「chat 聊天/见面」做进 DreamLanding iOS App(SwiftUI 原生),**对齐现有已上线功能、后端零改动**,与云端同一套库双向异步同步(微信/飞书式),消息提醒 App 直接收。
 
 ## Current Phase
-**S1 导航骨架+朋友圈 + S2 故事书架+阅读器 已完成(独立审计 PASS,待主人真机验收);下一片 S3 chat 聊天**
+**S1 导航骨架+朋友圈 + S2 故事书架+阅读器 + S3 chat 聊天 已完成(独立审计 PASS,待主人真机验收);下一片 S4 见面(重设计)**
 
 ## 主人拍板定稿(2026-12-27)
 - A1 架构:**全原生 SwiftUI**
@@ -39,12 +39,13 @@
 - API(仅 GET):GET /api/stories(兼容 `{count,stories}` 信封与数组)、GET /api/stories/{sid}、GET /api/stories/{sid}/chapters/{cid}
 - **Status:** done (2026-12-27;DSH 执行完毕;新增 StoryService.swift/StoryView.swift,改 GaiaNavigation/ContentView/pbxproj;generic iOS Simulator 编译成功(0 新增警告)+ 真 API 只读探针全 PASS + 子 agent 独立审计 PASS + 审计后低危修复复核 PASS;真机验收待主人)
 
-### S3: chat 聊天(仿微信) 【pending】
+### S3: chat 聊天(仿微信) 【done】
 - 角色列表(头像/名字/preview/**未读红角标**=last_seq−本地已读seq,数据 /api/chars)
 - 消息流:文本/图片/语音条(kind=voice m4a 播放)/打字指示(typing);GET /api/history?char&limit&mode + /api/poll 增量
 - 发消息 POST /api/msg{char_id,text,image_seqs};发图 /api/upload multipart(file+char_id)→seq
 - 换底图:GET /api/config(bg_all)+POST /api/config/bg(mode color/image),相册选图上传
-- **Status:** pending
+- **本片按 S3_TASK §2 清单执行**:会话列表(五角色+红角标)、聊天室(气泡/历史50+上滑翻页/乐观发送/typing/err_seqs重试/`/new`文本)、切泡(括号原子+<8合并+≤6泡+300ms)、voice 播放、image_out 查看、avatar。**S3_TASK §2 未列出的发图上传(/api/upload)与换底图(/api/config/bg)本片未实现**(红线也禁 POST 实弹),留待后续/主人拍板。
+- **Status:** done (2026-12-28 凌晨;DSH 执行完毕;新增 ChatService.swift/ChatView.swift,改 GaiaNavigation/ContentView/pbxproj;generic iOS Simulator 编译成功(0 新增警告,clean 复验通过)+ 真 API 只读探针全 PASS + 切泡 JS↔Swift 384/384 一致 + 子 agent 独立审计 **PASS with minors**(无 blocker/major;6 项 minor 已全部修复并 clean 重建);发消息/重试/`/new` POST 链路按红线仅编译+静态审计,未实弹;真机验收待主人)
 
 ### S4: 见面(重设计) 【pending】
 - 苹果磨玻璃卡片+奶油马卡龙点缀+系统字体,功能对齐现有 meet 模式

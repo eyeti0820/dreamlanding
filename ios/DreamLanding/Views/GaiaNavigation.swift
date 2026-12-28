@@ -31,16 +31,14 @@ enum GaiaRoute: String, CaseIterable, Identifiable, Hashable {
     /// 本切片尚未实现的页面标注。
     var sliceTag: String? {
         switch self {
-        case .moments, .stories: return nil
-        case .chat: return "S3 切片实现"
+        case .moments, .stories, .chat: return nil
         case .meet: return "S4 切片实现"
         }
     }
 
     var placeholderDescription: String {
         switch self {
-        case .moments, .stories: return ""
-        case .chat: return "角色列表、消息流、语音与换底图，将在 S3 切片实现。"
+        case .moments, .stories, .chat: return ""
         case .meet: return "奶油磨玻璃卡片风格的见面模式，将在 S4 切片实现。"
         }
     }
@@ -74,7 +72,9 @@ struct GaiaDestinationView: View {
             MomentsView()
         case .stories:
             StoryShelfView()
-        case .chat, .meet:
+        case .chat:
+            ChatListView()
+        case .meet:
             GaiaPlaceholderView(route: route)
         }
     }
@@ -93,7 +93,9 @@ struct GaiaContainerView: View {
                     MomentsView(showsBack: false)
                 case .stories:
                     StoryShelfView(showsBack: false)
-                case .chat, .meet:
+                case .chat:
+                    ChatListView(showsBack: false)
+                case .meet:
                     GaiaPlaceholderView(route: root, showsBack: false)
                 }
             }
