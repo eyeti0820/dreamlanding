@@ -17,11 +17,11 @@
 ## 5-Question Reboot Check
 | Question | Answer |
 |----------|--------|
-| Where am I? | S3P1 故事书 UI 精修(奶油莫兰迪书架+目录磨玻璃卡片)已执行完成(clean 构建通过+独立审计 PASS,待主人真机验收) |
-| Where am I going? | 主人真机验收 S3P1 → S4 见面(重设计) → S5 同步通知 → S6 总审计验收 |
+| Where am I? | S4 见面模式(全新 UI)+ ChatView 聊天背景只读渲染已执行完成(clean 构建通过+独立审计 PASS,待主人真机验收) |
+| Where am I going? | 主人真机验收 S4 → S5 同步通知 → S6 总审计验收 |
 | What's the goal? | 家园四页进 App,云端同套后端双向异步同步,提醒 App 直接收 |
-| What have I learned? | 见 findings.md;S1 补充:live moments API 可用、/api/actors master=6、images_json 为 JSON 字符串、DSH 沙箱构建需 derivedDataPath+disable-sandbox;S2 补充:/api/stories 实际返回 `{count,stories}` 信封、`chapter_count` 含 master_note 而 `chapter_by_chars` 只统计正文、章节 content 为真实换行、story 19=32 正文+6 纸条;S3 补充:chat API 基址=`homeFeedBaseURL+/chat`,无鉴权头,媒体 URL=基址+media_path(digest.avatar=`/media/avatars/<cid>.jpg`,voice=`/media/voice/*.opus.m4a` AAC 48k,out/in=`/media/out|in/*`),history 必带 mode=chat,poll 返回原始行含 meet 行(客户端按 _CHAT_WHERE 过滤且 since 按原始末行推进),err_seqs 为全量失败用户消息(meta.error),`/new` 返回 is_new 系统行,用户头像 `/media/avatars/user.jpg`(与 /api/config.avatar_user 一致);S3P1 补充:StoryView 纯视图层内建 StoryPalette(奶油画布 + 5 套莫兰迪封面色板,浅深成对动态色,按书架顺序分配/书名哈希兜底),目录/状态/加载卡统一 `.ultraThinMaterial` + 玻璃 tint/高光 + 双层柔和阴影 + continuous 大圆角无描边;封面墨字/进度条/徽标共享同封面 tone,WCAG 对比已实算(新配色均 ≥4.5:1) |
-| What have I done? | 见上方 Session 1/2/3/4/5 记录(S1 GaiaRoute/MomentsView/MomentsService;S2 StoryService/StoryView;S3 ChatService/ChatView+会话列表+聊天室+切泡/语音/图片/红角标;S3P1 StoryView 奶油莫兰迪配色+目录磨玻璃卡片 UI 精修;编译+只读探针+独立审计 PASS) |
+| What have I learned? | 见 findings.md;S1 补充:live moments API 可用、/api/actors master=6、images_json 为 JSON 字符串、DSH 沙箱构建需 derivedDataPath+disable-sandbox;S2 补充:/api/stories 实际返回 `{count,stories}` 信封、`chapter_count` 含 master_note 而 `chapter_by_chars` 只统计正文、章节 content 为真实换行、story 19=32 正文+6 纸条;S3 补充:chat API 基址=`homeFeedBaseURL+/chat`,无鉴权头,媒体 URL=基址+media_path(digest.avatar=`/media/avatars/<cid>.jpg`,voice=`/media/voice/*.opus.m4a` AAC 48k,out/in=`/media/out|in/*`),history 必带 mode=chat,poll 返回原始行含 meet 行(客户端按 _CHAT_WHERE 过滤且 since 按原始末行推进),err_seqs 为全量失败用户消息(meta.error),`/new` 返回 is_new 系统行,用户头像 `/media/avatars/user.jpg`(与 /api/config.avatar_user 一致);S3P1 补充:StoryView 纯视图层内建 StoryPalette(奶油画布 + 5 套莫兰迪封面色板,浅深成对动态色,按书架顺序分配/书名哈希兜底),目录/状态/加载卡统一 `.ultraThinMaterial` + 玻璃 tint/高光 + 双层柔和阴影 + continuous 大圆角无描边;封面墨字/进度条/徽标共享同封面 tone,WCAG 对比已实算(新配色均 ≥4.5:1);S4 补充:GET /chat/api/config 五角色 bg_all 当前均 image(value=/media/bg/bg_*.png,需拼 /chat 前缀,根路径 404;媒体头带 ETag/Last-Modified/immutable,条件 GET 返回 304);GET /chat/api/mode?char_id= 返回 {char_id,mode,scene,since} 只读;POST /api/mode 需 quiet:true 才不落横幅(对齐 web openMeet/closeMeet/pickScene,首条消息后端惰性补横幅),scene≤30/note≤40 校验;web 场景清单硬编码 CHAR_SCENES(6/5/3/3/4 组)/MEET_COMMON/BASE_ROOMS 已逐项照抄;meet 输出按行括号=旁白/其余=台词(web meetParse 对纯空白返回原串,非"……");history?mode=meet 后端按原始行返回需客户端 meetFilter;聊天室需 GET /api/mode 对账残留 meet 并静默 chat 纠偏(对齐 web openChat);S4 新增 palette 新配色 WCAG 实算最低 4.84:1(浅 user 选中芯片),其余 ≥5.0;ChatView 状态卡新 token 对比 ≥7.1 且重试深绿 #0A7A3E 白字 5.43 |
+| What have I done? | 见上方 Session 1/2/3/4/5/6/7 记录(S1 GaiaRoute/MomentsView/MomentsService;S2 StoryService/StoryView;S3 ChatService/ChatView+会话列表+聊天室+切泡/语音/图片/红角标;S3P1 StoryView 奶油莫兰迪配色+目录磨玻璃卡片 UI 精修;S3P2 定位 WiFi-SSID 加固;S4 见面模式全新 UI + ChatView 聊天背景只读渲染+共享缓存;编译+只读探针+独立审计 PASS) |
 
 ## 2026-12-27(深夜)Session 1 续:主人拍板定稿
 - A1-A6 全落定(见 task_plan「主人拍板定稿」)
@@ -257,3 +257,56 @@
   - 公司围栏无显式 isCompany 字段/写入方:按 `category=="company"` 或非家名称含「公司」识别,均不命中返回通用「公司」;`is_home` 判定安全(home=true/company=false),仅 `place_name` 可能选偏;后续可加显式公司标记
   - 已知非阻断项:位置更新(`didUpdateLocations`)刷新 `currentPlaceLabel` 仍读缓存(display-only,不影响上报/登记);`didUpdateLocations` 等显示可能短暂滞后于刷新;`refreshCurrentWiFiSSID` 为 latest-wins 非单飞,持续刷新风暴下等待者后移(无自触发环,触发源有限流);`WiFiSSIDReader` 每次调用保留 1s 超时闭包(无实质泄漏);设置页两行 WiFi 布局窄屏运行态待真机确认
   - 本次**未 git commit**,HEAD 仍 `3a3db2d`;根目录任务书已归档 `docs/tasks/`,根目录无任务书残留;`s3p2_dsh.log` 为本地过程日志(.gitignore),统一提交勿纳入
+
+
+## 2026-12-28 Session 7:S4 见面模式(全新 UI)+ ChatView 聊天背景只读渲染 执行完成(DSH)
+- 执行人:DSH(DeepSeek harness);任务书:S4_TASK.md(已归档 `docs/tasks/S4_TASK.md`);视觉指导:impeccable skill(context → reference/ios.md、new-work.md、craft-floor.md、polish.md,结合 S3P1 磨玻璃质感与主页彩铅风格);独立审计:子 agent 只读审计 **初检 FAIL(1 Major M1,无 Blocker)→ 修复 → 复核 PASS with minors → 修 4 项 minor → 最终复核 PASS(无 Blocker/Major;1 条非阻塞硬化建议已采纳:去掉一次性 cancel flag,再次 clean build 通过)**
+- 范围/红线:新增 `ios/DreamLanding/Views/MeetView.swift`、`ios/DreamLanding/Services/MeetService.swift`;修改 `ChatService.swift`/`DreamModels.swift`/`Views/ChatView.swift`/`Views/GaiaNavigation.swift`/`ContentView.swift`/`DreamLanding.xcodeproj/project.pbxproj`(手工注册 2 新文件,仅 app target,+8 行);`server/` 零改动;所有探针仅 GET/HEAD(**无任何 POST /api/mode /msg /retry /config/bg /upload 实弹**);未 git commit(HEAD 仍 `df9dc1a`);未碰 `*.bak_*`
+- 产出:
+  - **A 背景只读渲染 + 共享缓存** `Services/MeetService.swift` + `DreamModels.swift` + `ChatService.swift`:
+    - `DreamModels`:新模型 `ChatBgMode`(none/color/image,未知降级 none)、`ChatBgSetting`(逐字段容错/缺省 ""/往返编码)、`ChatConfigResponse`(bg_all 逐条 lossy 容错、avatar_user)、`ChatModeResponse`(ok 兼容 bool/int、seq 兼容数字字符串)
+    - `ChatService`:新增 `fetchConfig()` GET `/config`、`fetchMode(charId:)` GET `/mode?char_id=`(只读对账)、`setMode(charId:mode:scene:note:quiet:)` POST `/mode`(⚠ 写端点仅用户操作触发,body `{char_id,mode,scene,note,quiet}`,quiet=true 对齐 web 防横幅刷屏;q 静态审计);`fetchHistory` 增加 `mode` 参数(默认 chat 兼容 S3,meet 传 `mode=meet` 拉原始行);`MeetBubbleParser`/`ChatMessage.isVisibleInMeet` 并入 ChatService(对齐 web meetParse/meetFilter)
+    - `ChatBackgroundStore`(@MainActor shared 单例,App Group `Library/Application Support/ChatBackgrounds/index.json` + `bg_<urlSha256>.img`,三级降级:App Group→Application Support→Caches;URL keyed 同图同文件;ChatRoomView 与 MeetRoomView 共用同 store + `ChatBackgroundBackdropView` 同代码):
+      - `prepare`:先用缓存配置+本地图秒开 → GET `/api/config` → 合并 `bg_all`(不整体覆盖丢其它角色)→ prune 未引用旧文件/索引/内存 → 应用当前角色(none/color/#RGB/#RRGGBB/#RRGGBBAA/rgb/rgba/white/black 解析/image);`Task.detached` 做磁盘读写不阻塞主线程
+      - 首拉:GET 下载(仅 2xx/≤12MB/UIImage 可解码)→ 原子写盘 + sha256/ETag/Last-Modified 索引 + 内存缓存;`inflightImageTasks[urlKey]` 合并同 URL 并发下载(单次请求/单次写盘)
+      - 启动静默校验(每 URL 每会话成功后一次):HEAD 比对 ETag/Last-Modified → 一致用本地不重拉;不一致/无校验器/HEAD 405 → 条件 GET(If-None-Match/If-Modified-Since):304 用本地只补元数据;200 计算 sha256 → 与本地同不重写,不同则原子替换并更新共享同 URL 的已绑定角色;HEAD 失败/404 保留本地,`validated` 仅成功才记 + `validatingURLs` 防并发重复校验
+      - 降级穷举:配置拉取失败/空/残缺→保留缓存或默认;配置角色缺失→回退缓存；URL 非法/空→默认；本地文件缺失/损坏→删记录重下；下载失败/超时/非 2xx/坏图/超大→保留上次画面或默认；磁盘写失败→内存仍显示下次重下；缓存目录不可用/索引损坏/坏条目→逐条丢弃、内存继续工作；颜色非法→默认；全程只读 GET/HEAD(无 config/bg POST)
+      - ChatView 集成:ChatRoomView 背景换 `ChatBackgroundBackdropView(dimsImage:true)` + `.task(id:)` prepare;背景图/色时 loading/failed/empty 状态卡改半透明内容卡不遮底图;S3 聊天气泡/历史/轮询/已读/语音/图片逻辑未动
+  - **B 见面模式全新 UI** `Views/MeetView.swift`(+ `MeetService.swift` 场景/便签/最近场景):
+    - 视觉世界:奶油画布(#F7F2E8/#171512)+角色色低饱和环境光晕;苹果磨玻璃 `.ultraThinMaterial` + 高不透明动态托底 + 高光 + 双层低 opacity 大圆角柔和阴影;彩铅 Canvas 纹理(蜡笔底扫/干扫丝线/叠笔/纸齿,参考主页 CrayonPaperFill,不覆盖底色保对比);五角色马卡龙脑板成对深浅动态色:夏以昼=橙、秦彻=红、黎深=蓝、沈星回=紫、祁煜=粉,user 统一燕麦奶咖(不占角色色);全程系统字体(无霞鹜文楷/手帐纸胶带打孔)
+    - 入口:聊天列表每角色行尾新增 44pt「见面」彩铅贴纸按钮(`MeetRowEntryButton`,含 mode=meet 小圆点,identifier `chat-meet-entry-<cid>`);抽屉/设置「见面」占位页→`MeetHomeView` 五角色卡片列表(模式/场景/CTA,15s 轮询+刷新+可下拉),去掉 S4 占位 tag/文案
+    - 赴约与换场景:`MeetEntrySheet`(.large sheet,角色 Hero 玻璃卡 + 场景两级级联 + 可选便签 + 底部固定「开始见面」);`MeetSceneEditorSheet`/`MeetSceneEditorBody` 共用:最近去过(全局 top3,UserDefaults `dl_meet_recent_scenes`)、约会点、TA 的地盘(与 web BASE_ROOMS/MEET_COMMON/CHAR_SCENES 逐项一致 6/5/3/3/4 组;整间/房间 chips 展开)、自定义 ≤30 字「就去这儿」、便签 ≤40 字计数与字符限制;`MeetNoteStore` 按角色保存便签草稿
+    - 对话流 `MeetRoomView`/`MeetRoomViewModel`(与 chat 同构但视觉独立):history `mode=meet`(20 条/页,首屏自动多翻最多 10 页≤200 原始行避免被 chat 行挤空,空态按 hasMoreHistory 区分文案+「继续找更早」)、滚动上滑 `before_seq` 原始游标翻页+锚点保位、2.5s poll(原始 since 推进,仅渲染 meetFilter 行;typing 气泡+顶栏输入提示;time pill>300s;err_seqs 红/彩铅错误 pill 点击 retry;`/new` 分支;乐观发送+失败恢复草稿;Meet 不写 ChatReadStore 保持双流隔离);系统横幅玻璃居中 pill;图片/语音占位展示
+    - 双输出样式:角色消息按 web meetParse 行级解析(括号旁白=白底磨玻璃气泡+灰黑斜体;台词=角色代表色马卡龙底块+彩铅质感+深墨字,贴纸圆角+双层柔阴影+轻 sheen);旁白/台词可同条交替 inline;user 统一奶咖彩铅底块;角色名胶囊玻璃+角色色圆点;头像 AsyncImage+色块兜底
+    - mode 状态机(审计重点):enter(`POST mode=meet, scene, note, quiet:true`)/切场景(串行 `sceneUpdateTask`,不丢便签)/退出(`mode=chat, quiet:true`)/重试/返回与系统滑返 `onDisappear` 强持有兜底;`enterTask`/`exitTask`/`sceneUpdateTask` 去重等待无死锁;退出失败回滚 active/enterFailed+toast 不 dismiss;入口/出口 4xx 明确拒绝 vs 网络/超时/5xx/解码失败可能已落库区分;新增 `MeetPendingExitStore`(`dl_meet_pending_exit_<cid>`)：入口可能落库/退出失败/滑返失败持久化待纠偏,进聊天室/发消息/重试前 GET `/api/mode` 实时对账(或 pending/列表快照 meet)→静默 POST chat quiet 纠偏(对齐 web openChat:702),成功严格校验 `ok==true && mode=="chat"` 才清 pending;对账 task 去重/可取消/不闪空态(对账前即置 isInitialLoading);ChatView 发送/重试前均 await 对账(防残留 meet 把聊天消息写进见面流)
+- 验证:
+  - **编译**:`ios/` 下 `xcodebuild -project DreamLanding.xcodeproj -scheme DreamLanding -configuration Debug -destination "generic/platform=iOS Simulator" -derivedDataPath /tmp/dl_dd_s4_final3 CODE_SIGNING_ALLOWED=NO OTHER_SWIFT_FLAGS='$(inherited) -disable-sandbox' clean build` → **BUILD SUCCEEDED**(exit 0,0 error);7 个修改/新增 Swift 文件 **0 warning**;既有 warning 仅 `PickupCodeParser.swift`(3)、`ShiftOCRParser.swift`(3)、`SignalCollector.swift`(2)、`SettingsView.swift`(1) 共 9 条与基线一致未新增;独立审计 clean build(`/tmp/dl_dd_s4_audit4.log`)同样 0 error/9 条既有 warning/新文件 0 warning;此前 final2 亦通过
+  - **WCAG 对比度实算(脚本,新配色全 ≥4.5)**:画布主文 14.18/15.33、次文 5.44/8.90;玻璃最坏(忽略 Material 贡献):旁白 9.32/6.11、玻璃次文 7.13/5.09、chrome 主文 12.17/7.84/次文 7.59/5.81、房间输入字 14.83/11.23/placeholder 9.24/8.31;sheet 输入/占位/chip 15.39/12.63、5.91/7.33、15.25/11.65;彩铅底块:墨字 vs surface 7.49–9.57 / 7.02–8.70、高光 10.07–11.30 / 5.18–6.12、深色叠层 5.15–6.59 / 9.80–11.31、叠 sheen 8.93–10.39 / 5.98–7.28;按钮/选中 chip 浅色白字 ≥5.39(角色)/最低 4.84(user) / 深色深字 ≥8.85;HomeCard 玻璃+角色色叠层 7.55–9.28 / 10.20–10.66;错误条 7.04/9.73、retry 15.03/9.26;Chat 状态卡新 token 7.13–7.62/7.41–8.96、stateActionGreen #0A7A3E 白字 5.43;**全部 ≥4.5:1**
+  - **静态/只读探针(仅 GET/HEAD,无 POST)**:`/chat/api/config` 5 角色均 image(`/media/bg/bg_*.png`)+avatar_user;5 角色背景 HEAD 全 200 image/png 带 ETag/Last-Modified,带 If-None-Match/If-Modified-Since 条件 GET 返回 304;`GET /api/mode?char_id=` 5 角色经真实 `ChatService.fetchMode` 解码 PASS;`fetchHistory` mode=meet/mode=chat + poll full 共 1622 行样本:chat/meet 可见判定重叠 0、mode=chat 行含 meet-visible 0;parser 真实 54 条 meet 消息(JXA 跑 web 原 JS)`54/54` + 随机模糊 500 例 `500/500` = **554/554 一致**(纯空白 fallback 与 web `text||'……'` 一致,审计已更正关闭);场景清单脚本与 web BASE_ROOMS/MEET_COMMON/CHAR_SCENES 逐项全等(6/5/3/3/4 组含顺序/房间展开)
+  - **独立审计**:子 agent 只读审计初检 FAIL(无 Blocker,1 Major M1:残留 meet 无对账路径会破坏双流隔离)→ 修复(M1:GET mode 对账 + pending exit + 入口网络异常保守标记 + 发送/重试前对账;m1–m4/m6 一并修)→ 复核 PASS with minors(4 项新 minor)→ 4 项全部修复 → 最终复核 **PASS**(无 Blocker/Major;m1-m6 全关闭;编译独立 clean build 0 error/0 新 warning;非阻塞硬化建议"一次性 cancel flag"已采纳移除并再次 clean build 通过);审计核对 server 零改动、无 commit、*.bak 未碰、pbxproj 仅 +8 行、红线全过
+- **验收自检(S4_TASK §2/§3)**:
+  - [x] A ChatView 进入拉 `/api/config`,image 铺底图/color 铺色/none 默认;首次下载存 App Group 本地;启动 HEAD/条件 GET+hash 静默校验,不变用本地;同图同缓存 Chat/Meet 一套代码(`ChatBackgroundStore.shared` + `ChatBackgroundBackdropView`);无 config/bg POST
+  - [x] 磨玻璃/彩铅气泡在底图上有 Material + 高不透明托底且对比度实算达标(聊天状态卡/占位同卡保读)
+  - [x] B 聊天列表每角色「见面」入口;抽屉/设置「见面」页可用;进入 POST meet(scene+note)/退出 POST chat(quiet 对齐 web)/切场景+两级级联场景清单照抄 web/可选便签/最近场景
+  - [x] 对话流同构:history mode=meet/poll/since 原始游标/before_seq 翻页/typing/乐观发送/retry/空错态/时间 pill;双流隔离(过滤互斥/Meet 不碰 ChatReadStore/聊天室进发前对账残留 meet)
+  - [x] 双输出样式:括号旁白白底磨玻璃灰黑斜体;台词角色马卡龙彩铅底块深字;user 统一奶咖燕麦;五角色代表色橙/红/蓝/紫/粉(低饱和);系统字体;深色模式动态色
+  - [x] 新配色 WCAG 实算全 ≥4.5;触控 44pt(含输入框);SF Symbols;空/加载/错/禁用/无更多状态齐全
+  - [x] 服务端零改动;禁一切 POST 实弹;未 git commit;新文件手动注册 pbxproj;新模型进 DreamModels;编译 0 error/0 新增 warning
+  - [x] 独立子 agent 审计(初检→修复→复核 PASS→修 minor→最终 PASS);回写 progress.md/task_plan.md;任务书归档 docs/tasks/
+- **文件清单**:
+  - 新增 `ios/DreamLanding/Views/MeetView.swift`
+  - 新增 `ios/DreamLanding/Services/MeetService.swift`
+  - 修改 `ios/DreamLanding/Services/ChatService.swift`
+  - 修改 `ios/DreamLanding/Models/DreamModels.swift`
+  - 修改 `ios/DreamLanding/Views/ChatView.swift`
+  - 修改 `ios/DreamLanding/Views/GaiaNavigation.swift`
+  - 修改 `ios/DreamLanding/ContentView.swift`
+  - 修改 `ios/DreamLanding.xcodeproj/project.pbxproj`(手工注册 2 新文件,仅 app target,+8 行)
+  - 归档 `docs/tasks/S4_TASK.md`(原根目录 S4_TASK.md 移动归档)
+- **遗留问题/说明**:
+  - 真机验收待主人 Xcode ⌘R:①聊天列表点「见面」→ 赴约选场景/填便签 → 开始见面(POST meet) → 切换场景/便签 → 返回/系统滑返(POST chat) → 再进聊天室发消息确认写入 chat 流;②见面消息括号旁白/台词双样式、五角色色、深色模式、底图(当前 5 角色均 image)在 Chat/Meet 两页显示与对比度;③杀进程/断网后重进聊天室验证残留 meet 对账与 pending exit;④场景两级级联/自定义/最近 3 条/便签 40 字;⑤输入框 44pt、无模拟器运行时(本环境 simctl devices/runtimes=0),未做运行时截图/OCR,导航栏隐藏下系统滑返可用性与 Dynamic Type 待真机确认
+  - 按红线未实弹任何 POST:真实 mode/msg/retry/对账纠偏、`/new`、图片/语音在 meet 中只静态审查+编译;审计期只做 GET/HEAD 与本地探针
+  - 设计说明:见面视觉为全新苹果磨玻璃+奶油马卡龙彩铅(非网页手帐纸/胶带/打孔/霞鹜文楷);旁白白玻璃+灰黑斜体、台词角色马卡龙+彩铅深字、user 统一燕麦奶咖;聊天室保留 S3 微信风气泡/顶栏/输入栏,仅背景层与状态卡升级;`quiet:true` 对齐 web 当前语义(首条消息后端惰性补横幅)
+  - 缓存说明:背景图 URL 实际由 `/chat` 前缀提供(`/media/bg/...` → `https://host/chat/media/bg/...`,根路径 404),`ChatService.assetURL` 已按 `/chat` 拼接;同 URL 共享同一文件;验证器优先 HEAD,不支持 HEAD 时退回条件 GET+sha256;旧未引用文件在配置刷新后 prune;验证失败不锁死会话、下次 prepare 重试
+  - 残余非阻断:①S3 ChatView 既有发送键(白字 on #07C160)等旧 token 对比度未改(仅新状态卡改用 stateSecondaryText/stateActionGreen,避免扩大改动面,主人可后续统一加深);②Meet 语音消息仅展示「语音消息+时长」不播放(本片任务未要求,web meet 也按文本渲染),图片可展示;③`/api/mode` 持续失败而 `/api/msg` 可用时写请求补试一次后仍放行(极端部分故障下依赖下次对账);④Meet 不改 ChatReadStore,见面消息不清聊天红角标(保持双流隔离,如主人需要另定);⑤`ChatBackgroundStore` 索引/磁盘读写在主线程做小 JSON 同步写(图片数据 detached),极低频
+  - 本次**未 git commit**,HEAD 仍 `df9dc1a`;根目录任务书已归档 `docs/tasks/`,根目录无任务书残留;`s4_dsh.log` 为本地过程日志(.gitignore),统一提交勿纳入;`dreamlanding_sop（作者）.md` 为既有未跟踪文档未动

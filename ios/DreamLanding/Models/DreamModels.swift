@@ -970,3 +970,127 @@ struct ShiftBulkSaveResponse: Codable {
         case items, summary
     }
 }
+
+// MARK: - Chat / Meet 配置与模式(字段对齐 /chat/api/config 与 /chat/api/mode)
+
+/// 远端背景配置模式：none 默认 / color 纯色 / image 背景图。未知值一律降级为 none。
+enum ChatBgMode: String, Codable, Equatable {
+    case none
+    case color
+    case image
+
+    init(raw: String?) {
+        switch (raw ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "image": self = .image
+        case "color": self = .color
+        default: self = .none
+        }
+    }
+}
+
+/// 单个角色的背景设置：`{mode, value}`。缺字段/坏类型自愈为 none + 空串。
+struct ChatBgSetting: Codable, Equatable {
+    let mode: ChatBgMode
+    let value: String
+
+    init(mode: ChatBgMode, value: String) {
+        self.mode = mode
+        self.value = value
+    }
+
+    enum CodingKeys: String, CodingKey { case mode, value }
+
+    init(from decoder: Decoder) throws {
+        let box = try decoder.container(keyedBy: CodingKeys.self)
+        let rawMode = try? box.decode(String.self, forKey: .mode)
+        let rawValue = (try? box.decode(String.self, forKey: .value)) ?? ""
+        mode = ChatBgMode(raw: rawMode)
+        value = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var box = encoder.container(keyedBy: CodingKeys.self)
+        try box.encode(mode.rawValue, forKey: .mode)
+        try box.encode(value, forKey: .value)
+    }
+}
+
+/// GET /chat/api/config → `{bg_all:{char:{mode,value}}, avatar_user}`；残缺/坏字段静默降级。
+struct ChatConfigResponse: Decodable, Equatable {
+    let bgAll: [String: ChatBgSetting]
+    let avatarUser: String?
+
+    enum CodingKeys: String, CodingKey {
+        case bgAll = "bg_all"
+        case avatarUser = "avatar_user"
+    }
+
+    init(bgAll: [String: ChatBgSetting] = [:], avatarUser: String? = nil) {
+        self.bgAll = bgAll
+        self.avatarUser = avatarUser
+    }
+
+    init(from decoder: Decoder) throws {
+        let box = try decoder.container(keyedBy: CodingKeys.self)
+        let lossy = (try? box.decode([String: LossyChatBgSetting].self, forKey: .bgAll)) ?? [:]
+        bgAll = lossy.compactMapValues { $0.item }
+        if let avatar = try? box.decode(String.self, forKey: .avatarUser), !avatar.isEmpty {
+            avatarUser = avatar
+        } else {
+            avatarUser = nil
+        }
+    }
+}
+
+/// 逐条容错：bg_all 中单条坏数据不拖垮其余角色配置。
+private struct LossyChatBgSetting: Decodable {
+    let item: ChatBgSetting?
+
+    init(from decoder: Decoder) throws {
+        item = try? ChatBgSetting(from: decoder)
+    }
+}
+
+/// POST /chat/api/mode 响应：`{ok, char_id, seq, mode, scene}`(兼容字段缺失/数字字符串)。
+struct ChatModeResponse: Decodable, Equatable {
+    let ok: Bool?
+    let charId: String?
+    let seq: Int?
+    let mode: String?
+    let scene: String?
+
+    enum CodingKeys: String, CodingKey {
+        case ok, seq, mode, scene
+        case charId = "char_id"
+    }
+
+    init(ok: Bool? = nil, charId: String? = nil, seq: Int? = nil,
+         mode: String? = nil, scene: String? = nil) {
+        self.ok = ok
+        self.charId = charId
+        self.seq = seq
+        self.mode = mode
+        self.scene = scene
+    }
+
+    init(from decoder: Decoder) throws {
+        let box = try decoder.container(keyedBy: CodingKeys.self)
+        if let flag = try? box.decode(Bool.self, forKey: .ok) {
+            ok = flag
+        } else if let number = try? box.decode(Int.self, forKey: .ok) {
+            ok = number != 0
+        } else {
+            ok = nil
+        }
+        charId = try? box.decode(String.self, forKey: .charId)
+        if let number = try? box.decode(Int.self, forKey: .seq) {
+            seq = number
+        } else if let raw = try? box.decode(String.self, forKey: .seq) {
+            seq = Int(raw)
+        } else {
+            seq = nil
+        }
+        mode = try? box.decode(String.self, forKey: .mode)
+        scene = try? box.decode(String.self, forKey: .scene)
+    }
+}

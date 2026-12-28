@@ -24,24 +24,14 @@ enum GaiaRoute: String, CaseIterable, Identifiable, Hashable {
         case .moments: return "角色们的日常动态"
         case .stories: return "微信读书风 · 书架与阅读"
         case .chat: return "和角色们聊天"
-        case .meet: return "见面模式 · 重设计"
+        case .meet: return "和角色们见一面"
         }
     }
 
-    /// 本切片尚未实现的页面标注。
-    var sliceTag: String? {
-        switch self {
-        case .moments, .stories, .chat: return nil
-        case .meet: return "S4 切片实现"
-        }
-    }
+    /// 本切片尚未实现的页面标注(全部切片已落地，保留空实现兼容占位组件)。
+    var sliceTag: String? { nil }
 
-    var placeholderDescription: String {
-        switch self {
-        case .moments, .stories, .chat: return ""
-        case .meet: return "奶油磨玻璃卡片风格的见面模式，将在 S4 切片实现。"
-        }
-    }
+    var placeholderDescription: String { "" }
 
     var iconName: String {
         switch self {
@@ -75,7 +65,7 @@ struct GaiaDestinationView: View {
         case .chat:
             ChatListView()
         case .meet:
-            GaiaPlaceholderView(route: route)
+            MeetHomeView()
         }
     }
 }
@@ -96,7 +86,7 @@ struct GaiaContainerView: View {
                 case .chat:
                     ChatListView(showsBack: false)
                 case .meet:
-                    GaiaPlaceholderView(route: root, showsBack: false)
+                    MeetHomeView(showsBack: false)
                 }
             }
             .navigationDestination(for: GaiaRoute.self) { route in

@@ -46,6 +46,8 @@
 		D5E2A1000000000000000004 /* StoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5E2A1000000000000000003 /* StoryView.swift */; };
 		D5E2A1000000000000000006 /* ChatService.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5E2A1000000000000000005 /* ChatService.swift */; };
 		D5E2A1000000000000000008 /* ChatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5E2A1000000000000000007 /* ChatView.swift */; };
+		D5E2A100000000000000000A /* MeetService.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5E2A1000000000000000009 /* MeetService.swift */; };
+		D5E2A100000000000000000C /* MeetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5E2A100000000000000000B /* MeetView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -113,6 +115,8 @@
 		D5E2A1000000000000000003 /* StoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = StoryView.swift; path = DreamLanding/Views/StoryView.swift; sourceTree = "<group>"; };
 		D5E2A1000000000000000005 /* ChatService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ChatService.swift; path = DreamLanding/Services/ChatService.swift; sourceTree = "<group>"; };
 		D5E2A1000000000000000007 /* ChatView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ChatView.swift; path = DreamLanding/Views/ChatView.swift; sourceTree = "<group>"; };
+		D5E2A1000000000000000009 /* MeetService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MeetService.swift; path = DreamLanding/Services/MeetService.swift; sourceTree = "<group>"; };
+		D5E2A100000000000000000B /* MeetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MeetView.swift; path = DreamLanding/Views/MeetView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -222,6 +226,7 @@
 				D11E18361084776203DB4929 /* MomentsService.swift */,
 				D5E2A1000000000000000001 /* StoryService.swift */,
 				D5E2A1000000000000000005 /* ChatService.swift */,
+				D5E2A1000000000000000009 /* MeetService.swift */,
 			);
 			name = Services;
 			sourceTree = "<group>";
@@ -241,6 +246,7 @@
 				5CC72597A4514C982511F40D /* MomentsView.swift */,
 				D5E2A1000000000000000003 /* StoryView.swift */,
 				D5E2A1000000000000000007 /* ChatView.swift */,
+				D5E2A100000000000000000B /* MeetView.swift */,
 			);
 			name = Views;
 			sourceTree = "<group>";
@@ -387,6 +393,8 @@
 				D5E2A1000000000000000004 /* StoryView.swift in Sources */,
 				D5E2A1000000000000000006 /* ChatService.swift in Sources */,
 				D5E2A1000000000000000008 /* ChatView.swift in Sources */,
+				D5E2A100000000000000000A /* MeetService.swift in Sources */,
+				D5E2A100000000000000000C /* MeetView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

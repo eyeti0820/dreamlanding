@@ -318,6 +318,19 @@ private struct ChatRetryBody: Encodable {
     }
 }
 
+private struct ChatModeBody: Encodable {
+    let charId: String
+    let mode: String
+    let scene: String
+    let note: String
+    let quiet: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case charId = "char_id"
+        case mode, scene, note, quiet
+    }
+}
+
 private enum ChatDecode {
     static func double<K: CodingKey>(_ box: KeyedDecodingContainer<K>, _ key: K) -> Double? {
         if let value = try? box.decode(Double.self, forKey: key) { return value }
@@ -402,12 +415,27 @@ enum ChatService {
         return try decode(ChatCharsResponse.self, from: data).chars
     }
 
-    /// GET /chat/api/history?char_id=&before_seq=&limit=&mode=chat（mode=chat 必传，过滤 meet 行/横幅）。
-    static func fetchHistory(charId: String, beforeSeq: Int? = nil, limit: Int = 50) async throws -> [ChatMessage] {
+    /// GET /chat/api/config → 各角色背景配置 + 用户头像(只读；Chat/Meet 共享)。
+    static func fetchConfig() async throws -> ChatConfigResponse {
+        let data = try await perform(path: "/config")
+        return try decode(ChatConfigResponse.self, from: data)
+    }
+
+    /// GET /chat/api/mode?char_id= → 单角色 mode/scene/since(只读对账；不影响状态)。
+    static func fetchMode(charId: String) async throws -> ChatModeResponse {
+        let query = [URLQueryItem(name: "char_id", value: charId)]
+        let data = try await perform(path: "/mode", query: query)
+        return try decode(ChatModeResponse.self, from: data)
+    }
+
+    /// GET /chat/api/history?char_id=&before_seq=&limit=&mode=
+    /// - mode=chat(默认)：后端只回隔屏可见行(滤 meet/mode_evt/意识同步横幅)；
+    /// - mode=meet：后端按原始行返回，客户端用 isVisibleInMeet 过滤(对齐 web meetFilter)。
+    static func fetchHistory(charId: String, beforeSeq: Int? = nil, limit: Int = 50, mode: String = "chat") async throws -> [ChatMessage] {
         var query = [
             URLQueryItem(name: "char_id", value: charId),
             URLQueryItem(name: "limit", value: String(max(1, min(limit, 100)))),
-            URLQueryItem(name: "mode", value: "chat"),
+            URLQueryItem(name: "mode", value: mode),
         ]
         if let beforeSeq, beforeSeq > 0 {
             query.append(URLQueryItem(name: "before_seq", value: String(beforeSeq)))
@@ -443,6 +471,18 @@ enum ChatService {
         let payload = try JSONEncoder().encode(body)
         let data = try await perform(path: "/retry", method: "POST", body: payload)
         return try decode(ChatRetryResponse.self, from: data)
+    }
+
+    /// POST /chat/api/mode body `{char_id, mode, scene, note, quiet}` → `{ok, char_id, seq, mode, scene}`。
+    /// - mode=meet 进入/切场景(quiet=true 只切态不落横幅，首条消息由后端惰性补横幅，对齐 web openMeet/pickScene)；
+    /// - mode=chat 回隔屏(quiet=true 纯切屏不结束段落，对齐 web closeMeet)。
+    /// ⚠ 写端点：S4 纪律禁止实弹探测，仅由用户在真机触发送出。
+    static func setMode(charId: String, mode: String, scene: String = "", note: String = "",
+                        quiet: Bool = true) async throws -> ChatModeResponse {
+        let body = ChatModeBody(charId: charId, mode: mode, scene: scene, note: note, quiet: quiet)
+        let payload = try JSONEncoder().encode(body)
+        let data = try await perform(path: "/mode", method: "POST", body: payload)
+        return try decode(ChatModeResponse.self, from: data)
     }
 
     // MARK: 网络底层(与 MomentsService 同构)
@@ -795,5 +835,99 @@ enum ChatBubbleSplitter {
         var set = CharacterSet.whitespacesAndNewlines
         set.insert(charactersIn: "　")
         return text.trimmingCharacters(in: set)
+    }
+}
+
+// MARK: - 见面输出解析(逐行移植 web meetParse：括号段=旁白，其余=台词)
+
+enum MeetBubbleParser {
+    enum Kind: Equatable {
+        case narration
+        case say
+    }
+
+    struct Segment: Equatable {
+        let kind: Kind
+        let text: String
+    }
+
+    private static let trimSet: CharacterSet = {
+        var set = CharacterSet.whitespacesAndNewlines
+        set.insert(charactersIn: "　")
+        return set
+    }()
+
+    /// 行级解析：括号 `(…)`/`（…）` 内为旁白，其余为台词；括号内再出现括号时从内层重新配对(对齐 JS 正则)。
+    static func parse(_ raw: String) -> [Segment] {
+        var segments: [Segment] = []
+
+        for line in raw.components(separatedBy: "\n") {
+            let text = line.trimmingCharacters(in: trimSet)
+            if text.isEmpty { continue }
+
+            var lineSegments: [Segment] = []
+            var lastEnd = text.startIndex
+            var foundAny = false
+            var cursor = text.startIndex
+
+            while cursor < text.endIndex {
+                let character = text[cursor]
+                if character == "(" || character == "（" {
+                    var probe = text.index(after: cursor)
+                    var closeIndex: String.Index?
+                    while probe < text.endIndex {
+                        let current = text[probe]
+                        if current == ")" || current == "）" {
+                            closeIndex = probe
+                            break
+                        }
+                        if current == "(" || current == "（" {
+                            break
+                        }
+                        probe = text.index(after: probe)
+                    }
+                    if let closeIndex {
+                        let pre = String(text[lastEnd..<cursor]).trimmingCharacters(in: trimSet)
+                        if !pre.isEmpty {
+                            lineSegments.append(Segment(kind: .say, text: pre))
+                        }
+                        let end = text.index(after: closeIndex)
+                        lineSegments.append(Segment(kind: .narration, text: String(text[cursor..<end])))
+                        foundAny = true
+                        lastEnd = end
+                        cursor = end
+                        continue
+                    }
+                }
+                cursor = text.index(after: cursor)
+            }
+
+            let tail = String(text[lastEnd...]).trimmingCharacters(in: trimSet)
+            if !tail.isEmpty {
+                lineSegments.append(Segment(kind: .say, text: tail))
+            } else if !foundAny && lineSegments.isEmpty {
+                let fallback = text.trimmingCharacters(in: trimSet)
+                if !fallback.isEmpty {
+                    lineSegments.append(Segment(kind: .say, text: fallback))
+                }
+            }
+            segments.append(contentsOf: lineSegments)
+        }
+
+        if segments.isEmpty {
+            return [Segment(kind: .say, text: raw.isEmpty ? "……" : raw)]
+        }
+        return segments
+    }
+}
+
+extension ChatMessage {
+    /// 见面屏可见行口径(对齐 web meetFilter)：meet 行 / mode_evt 横幅 / “—— 意识同步”开头行。
+    var isVisibleInMeet: Bool {
+        if let meta {
+            if meta.hasModeEvt { return true }
+            if meta.mode == "meet" { return true }
+        }
+        return content.hasPrefix("—— 意识同步")
     }
 }

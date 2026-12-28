@@ -59,6 +59,8 @@ private enum ChatPalette {
         dark: UIColor(red: 0.498, green: 0.690, blue: 0.969, alpha: 1)
     )
     static let accentGreen = Color(red: 0.027, green: 0.757, blue: 0.376) // #07C160
+    /// 状态卡重试按钮用更深绿(白字对比 ≥5.4:1)，不改动既有聊天发送键
+    static let stateActionGreen = Color(red: 10 / 255, green: 122 / 255, blue: 62 / 255) // #0A7A3E
     static let badgeRed = Color(red: 0.980, green: 0.318, blue: 0.318) // #FA5151
     static let bubbleUser = dynamic(
         light: UIColor(red: 0.584, green: 0.925, blue: 0.412, alpha: 1), // #95EC69
@@ -256,6 +258,9 @@ struct ChatListView: View {
     var showsBack: Bool = true
     @StateObject private var model = ChatListViewModel()
     @Environment(\.dismiss) private var dismiss
+    @State private var meetSheetDigest: ChatDigest?
+    @State private var pendingMeetLaunch: MeetLaunchRoute?
+    @State private var meetRoute: MeetLaunchRoute?
 
     var body: some View {
         ZStack {
@@ -268,6 +273,20 @@ struct ChatListView: View {
         .toolbar(.hidden, for: .navigationBar)
         .task { await model.runPolling() }
         .onAppear { model.reloadReadState() }
+        .sheet(item: $meetSheetDigest, onDismiss: {
+            if let pending = pendingMeetLaunch {
+                pendingMeetLaunch = nil
+                meetRoute = pending
+            }
+        }) { digest in
+            MeetEntrySheet(digest: digest) { scene, note in
+                pendingMeetLaunch = MeetLaunchRoute(digest: digest, scene: scene, note: note)
+                meetSheetDigest = nil
+            }
+        }
+        .navigationDestination(item: $meetRoute) { route in
+            MeetRoomView(digest: route.digest, initialScene: route.scene, initialNote: route.note)
+        }
     }
 
     private var header: some View {
@@ -379,13 +398,20 @@ struct ChatListView: View {
         ScrollView {
             LazyVStack(spacing: 0) {
                 ForEach(model.digests) { digest in
-                    NavigationLink {
-                        ChatRoomView(digest: digest)
-                    } label: {
-                        ChatDigestRow(digest: digest, unread: model.unreadCount(for: digest))
+                    HStack(spacing: 0) {
+                        NavigationLink {
+                            ChatRoomView(digest: digest)
+                        } label: {
+                            ChatDigestRow(digest: digest, unread: model.unreadCount(for: digest))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("chat-row-\(digest.charId)")
+
+                        MeetRowEntryButton(digest: digest) {
+                            meetSheetDigest = digest
+                        }
+                        .padding(.trailing, 10)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("chat-row-\(digest.charId)")
                     .overlay(alignment: .bottom) {
                         Rectangle()
                             .fill(ChatPalette.divider)
@@ -489,6 +515,9 @@ final class ChatRoomViewModel: ObservableObject {
     private var retryGuardPollID: [Int: Int] = [:]
     private var pollRequestCounter = 0
     private var toastToken = 0
+    private var modeReconcileTask: Task<Void, Never>?
+    private var modeReconcileToken = UUID()
+    private var hasReconciledMode = false
 
     private static let pageSize = 50
     private static let pollIntervalNanos: UInt64 = 2_500_000_000
@@ -504,6 +533,13 @@ final class ChatRoomViewModel: ObservableObject {
             hasLoadedOnce = true
             // 点进聊天室即清红角标
             ChatReadStore.markRead(charId: charId, seq: digest.lastSeq)
+        }
+        // 对齐 web openChat：服务端若残留 meet(上次退出失败/被杀/响应丢失)，进聊天室先静默切回 chat
+        isInitialLoading = true
+        await ensureModeReconciled()
+        guard !Task.isCancelled else {
+            isInitialLoading = false
+            return
         }
         await loadLatestHistory()
         guard !loadFailed else { return }
@@ -521,6 +557,78 @@ final class ChatRoomViewModel: ObservableObject {
 
     func resetForRetry() {
         loadFailed = false
+    }
+
+    func cancelModeReconcile() {
+        modeReconcileToken = UUID()
+        modeReconcileTask?.cancel()
+        modeReconcileTask = nil
+    }
+
+    // MARK: 聊天模式对账(只读 GET + 必要时 quiet chat 纠偏)
+
+    private func ensureModeReconciled() async {
+        if hasReconciledMode { return }
+        if let task = modeReconcileTask {
+            await task.value
+            return
+        }
+        let token = UUID()
+        let task = Task { [weak self] in
+            guard let self else { return }
+            await self.reconcileMeetModeIfNeeded()
+            if self.modeReconcileToken == token {
+                self.modeReconcileTask = nil
+            }
+        }
+        modeReconcileToken = token
+        modeReconcileTask = task
+        await task.value
+    }
+
+    /// 发送/重试等写操作前：若首次对账网络失败，再补试一次再放行写请求。
+    private func ensureModeReconciledForWrite() async {
+        await ensureModeReconciled()
+        if !hasReconciledMode {
+            await ensureModeReconciled()
+        }
+    }
+
+    private func reconcileMeetModeIfNeeded() async {
+        if Task.isCancelled { return }
+        let pending = MeetPendingExitStore.isPending(charId: charId)
+        var serverMayBeMeet = pending || digest.mode == "meet"
+        var resolved = false
+        if let live = try? await ChatService.fetchMode(charId: charId), let mode = live.mode {
+            serverMayBeMeet = (mode == "meet") || pending
+            resolved = true
+        }
+        if Task.isCancelled { return }
+        if !resolved && !serverMayBeMeet {
+            // 无法只读对账且列表快照非 meet：不阻塞聊天；发消息/重试前会再验一次
+            return
+        }
+        guard serverMayBeMeet else {
+            hasReconciledMode = true
+            return
+        }
+        do {
+            let response = try await ChatService.setMode(charId: charId, mode: "chat", scene: "", note: "", quiet: true)
+            if Task.isCancelled { return }
+            if response.ok == true, response.mode == "chat" {
+                MeetPendingExitStore.clear(charId: charId)
+                hasReconciledMode = true
+            } else {
+                // 2xx 但响应不完整/非 chat：不清 pending，留待下次重试
+                MeetPendingExitStore.markPending(charId: charId)
+                hasReconciledMode = false
+            }
+        } catch {
+            if Task.isCancelled { return }
+            // 纠偏失败：保留 pending 标记，下次进入聊天室/发送/重试时再试
+            MeetPendingExitStore.markPending(charId: charId)
+            hasReconciledMode = false
+        }
     }
 
     // MARK: 历史(首次 50 条)
@@ -687,6 +795,7 @@ final class ChatRoomViewModel: ObservableObject {
 
     private func performSend(text: String, optimisticSeq: Int) async {
         defer { isSending = false }
+        await ensureModeReconciledForWrite()
         do {
             let response = try await ChatService.sendMessage(charId: charId, text: text)
             if response.isNew == true {
@@ -735,6 +844,7 @@ final class ChatRoomViewModel: ObservableObject {
 
         Task { [weak self] in
             guard let self else { return }
+            await self.ensureModeReconciledForWrite()
             do {
                 _ = try await ChatService.retry(charId: self.charId, seq: seq)
                 // 记录受理时刻的 poll 序号：早于此刻发起(或同序号在途)的旧 poll 不参与清除
@@ -804,6 +914,7 @@ struct ChatRoomView: View {
     let digest: ChatDigest
     @StateObject private var vm: ChatRoomViewModel
     @StateObject private var audio = ChatAudioController()
+    @ObservedObject private var bgStore = ChatBackgroundStore.shared
     @Environment(\.dismiss) private var dismiss
     @State private var inputText = ""
     @State private var lightbox: ChatLightboxItem?
@@ -824,7 +935,9 @@ struct ChatRoomView: View {
 
     var body: some View {
         ZStack {
-            ChatPalette.chatBackground.ignoresSafeArea()
+            ChatBackgroundBackdropView(charId: digest.charId, store: bgStore, dimsImage: true) {
+                ChatPalette.chatBackground
+            }
             VStack(spacing: 0) {
                 header
                 messageArea
@@ -832,8 +945,12 @@ struct ChatRoomView: View {
             }
         }
         .toolbar(.hidden, for: .navigationBar)
+        .task(id: digest.charId) { await bgStore.prepare(charId: digest.charId) }
         .task(id: runToken) { await vm.runLoop() }
-        .onDisappear { audio.stop() }
+        .onDisappear {
+            vm.cancelModeReconcile()
+            audio.stop()
+        }
         .onChange(of: vm.restoreDraft) { _, draft in
             guard let draft else { return }
             if inputText.isEmpty {
@@ -1028,55 +1145,96 @@ struct ChatRoomView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
+    private var hasCustomChatBackground: Bool {
+        if case .plain = bgStore.render(for: digest.charId) { return false }
+        return true
+    }
+
+    private var stateSecondaryText: Color {
+        ChatPalette.primaryText.opacity(0.72)
+    }
+
+    @ViewBuilder
+    private var chatStateBackground: some View {
+        if hasCustomChatBackground {
+            Color.clear
+        } else {
+            ChatPalette.chatBackground
+        }
+    }
+
+    @ViewBuilder
+    private func stateCard<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        let card = content()
+        if hasCustomChatBackground {
+            card
+                .padding(.horizontal, 24)
+                .padding(.vertical, 20)
+                .background(
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        .fill(ChatPalette.listRow.opacity(0.94))
+                        .shadow(color: Color.black.opacity(0.12), radius: 12, x: 0, y: 5)
+                )
+        } else {
+            card
+        }
+    }
+
     @ViewBuilder
     private var stateOverlay: some View {
         if vm.isInitialLoading && vm.messages.isEmpty {
-            VStack(spacing: 10) {
-                ProgressView()
-                Text("加载聊天记录…")
-                    .font(.footnote)
-                    .foregroundStyle(ChatPalette.secondaryText)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(ChatPalette.chatBackground)
-        } else if vm.loadFailed && vm.messages.isEmpty {
-            VStack(spacing: 12) {
-                Image(systemName: "wifi.exclamationmark")
-                    .font(.system(size: 30, weight: .regular))
-                    .foregroundStyle(ChatPalette.secondaryText)
-                Text("聊天记录加载失败")
-                    .font(.subheadline)
-                    .foregroundStyle(ChatPalette.secondaryText)
-                Button {
-                    vm.resetForRetry()
-                    runToken += 1
-                } label: {
-                    Text("重试")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Color.white)
-                        .padding(.horizontal, 18)
-                        .padding(.vertical, 8)
-                        .background(ChatPalette.accentGreen)
-                        .clipShape(Capsule())
+            stateCard {
+                VStack(spacing: 10) {
+                    ProgressView()
+                    Text("加载聊天记录…")
+                        .font(.footnote)
+                        .foregroundStyle(stateSecondaryText)
                 }
-                .buttonStyle(.plain)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(ChatPalette.chatBackground)
+            .background(chatStateBackground)
+        } else if vm.loadFailed && vm.messages.isEmpty {
+            stateCard {
+                VStack(spacing: 12) {
+                    Image(systemName: "wifi.exclamationmark")
+                        .font(.system(size: 30, weight: .regular))
+                        .foregroundStyle(stateSecondaryText)
+                    Text("聊天记录加载失败")
+                        .font(.subheadline)
+                        .foregroundStyle(stateSecondaryText)
+                    Button {
+                        vm.resetForRetry()
+                        runToken += 1
+                    } label: {
+                        Text("重试")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(Color.white)
+                            .padding(.horizontal, 18)
+                            .padding(.vertical, 8)
+                            .background(ChatPalette.stateActionGreen)
+                            .clipShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(chatStateBackground)
         } else if vm.messages.isEmpty && !vm.isTyping {
-            VStack(spacing: 8) {
-                Image(systemName: "bubble.left.and.bubble.right")
-                    .font(.system(size: 30, weight: .regular))
-                    .foregroundStyle(ChatPalette.secondaryText)
-                Text("还没有聊天记录")
-                    .font(.subheadline)
-                    .foregroundStyle(ChatPalette.secondaryText)
-                Text("发一句话开始吧")
-                    .font(.caption)
-                    .foregroundStyle(ChatPalette.secondaryText.opacity(0.8))
+            stateCard {
+                VStack(spacing: 8) {
+                    Image(systemName: "bubble.left.and.bubble.right")
+                        .font(.system(size: 30, weight: .regular))
+                        .foregroundStyle(stateSecondaryText)
+                    Text("还没有聊天记录")
+                        .font(.subheadline)
+                        .foregroundStyle(stateSecondaryText)
+                    Text("发一句话开始吧")
+                        .font(.caption)
+                        .foregroundStyle(stateSecondaryText)
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(ChatPalette.chatBackground)
+            .background(chatStateBackground)
         }
     }
 

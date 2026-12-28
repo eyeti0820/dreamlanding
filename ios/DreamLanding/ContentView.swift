@@ -31,7 +31,7 @@ enum DreamTab: String, CaseIterable, Identifiable {
         case .moments: return GaiaRoute.moments.subtitle
         case .stories: return GaiaRoute.stories.subtitle
         case .chat: return GaiaRoute.chat.subtitle
-        case .meet: return "S4 切片实现"
+        case .meet: return GaiaRoute.meet.subtitle
         }
     }
 
