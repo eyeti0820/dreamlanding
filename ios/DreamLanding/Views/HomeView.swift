@@ -102,6 +102,12 @@ struct HomeView: View {
             .task {
                 if config.isConfigured { await refreshAll() }
             }
+            .task {
+                // S5: 首页归入慢档(15s)/回前台秒同步摘要(天气/值班/纸条)，与 .task 首刷共享单飞请求
+                await SyncScheduler.shared.runPeriodicJob(tier: .slow, module: .home) {
+                    await refreshSummaryFromScheduler()
+                }
+            }
             .overlay(alignment: .bottom) {
                 if let toastMsg {
                     Text(toastMsg)
@@ -1079,16 +1085,28 @@ struct HomeView: View {
         errorMsg = nil
         defer { isLoading = false }
         do {
-            async let sumTask = DreamAPIClient.shared.fetchSummary()
+            async let sumTask = SyncScheduler.shared.refreshSummary(force: true)
             async let shTask = DreamAPIClient.shared.fetchSmartHome()
             summary = try await sumTask
             smartHome = try? await shTask
         } catch {
-            errorMsg = error.localizedDescription
+            let isCancellation = error is CancellationError || (error as? URLError)?.code == .cancelled
+            if !Task.isCancelled, !isCancellation {
+                errorMsg = error.localizedDescription
+            }
         }
         // 健康快照单独异步刷新，避免 HealthKit 回调挂起时右上角刷新图标一直转圈
         Task { @MainActor in
             await collector.refreshHealthSnapshot()
+        }
+    }
+
+    /// 调度器慢档/回前台触发的摘要刷新(不重复拉智能家居/健康，避免 15s 级额外开销)
+    private func refreshSummaryFromScheduler() async {
+        guard config.isConfigured else { return }
+        if let fresh = try? await SyncScheduler.shared.refreshSummaryInForeground(force: false) {
+            summary = fresh
+            errorMsg = nil
         }
     }
 

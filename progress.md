@@ -348,3 +348,69 @@
   - 运行期缓存读写在 VM/View init 与 poll/发送/点赞保存时同步小 JSON(单文件量级 ≤~65KB,主线程小操作,与既有 ChatBackgroundStore 风格一致);未做后台队列化(非任务要求,量级小)
   - 缓存未存时间戳/版本号(按任务书轻量要求,仅载荷);跨版本字段变化由最低字段校验+静默丢弃重建兜底(更早结构的历史缓存可能被整体丢弃一次并在线重建)
   - 本次**未 git commit**,HEAD 仍 `d604a6d`;根目录任务书已归档 `docs/tasks/`,根目录无 S4P5_TASK.md 残留;`s4p5_dsh.log` 为本地过程日志(.gitignore);`dreamlanding_sop（作者）.md` 为既有未跟踪文档未动;探针/日志均在 /tmp,不入库
+
+
+## 2026-12-28 Session 9:S5 同步+通知集成(秒同步/分级轮询/聊天未读本地通知/App 内 deep_link/统一调度) 执行完成(DSH)
+- 执行人:DSH(DeepSeek harness);任务书:`S5_TASK.md`(已归档 `docs/tasks/S5_TASK.md`);独立审计:子 agent 只读审计 **初检 FAIL(1 Major + 8 Minor(含故事签名兼容建议),无 Blocker;红线全过)** → 修复 → 复核 **PASS**(无 Blocker/Major;3 个低风险 nit)→ 已主动修掉 n1/n2(n3 为未发布中间键场景可忽略)
+- 范围/红线:新增 `ios/DreamLanding/Services/SyncScheduler.swift`、`Services/NotificationCoordinator.swift`、`Services/AppRouter.swift`;修改 `DreamLandingApp.swift`/`ContentView.swift`/`Services/SignalCollector.swift`/`Services/StoryService.swift`/`Views/ChatView.swift`/`Views/MeetView.swift`/`Views/MomentsView.swift`/`Views/StoryView.swift`/`Views/HomeView.swift`/`ios/DreamLanding.xcodeproj/project.pbxproj`(手工注册 3 新文件,+12 行);`server/` 零改动;无 APNs/p8/token/远程推送改动;`Info.plist`/`DreamLanding.entitlements` 零改动;无新增 POST(运行期仅复用既有 GET);未 git commit(HEAD 仍 `eade1f8`);未碰 `*.bak_*`
+- 产出:
+  - **统一调度器 `Services/SyncScheduler.swift`**:
+    - 全 App 唯一调度循环(单个 `Task.sleep` ticker;旧 `SignalCollector` 的 300s `Timer.publish` + `didBecomeActive` 观察者已彻底删除) + 唯一 scenePhase 入口 `handleScenePhase`(由 `DreamLandingApp.onChange(of: scenePhase, initial: true)` 驱动)
+    - 前台分级:快档 2.5s(聊天室 `chatRoom` / 见面室 `meetRoom`),慢档 15s(聊天列表 / 见面首页 / 朋友圈 / 书架 / 首页摘要),内务任务 15s(`/chat/api/chars` 未读检查)+300s(家园朋友圈/故事增量);快档注册时暂停并取消在途慢档,快档退出且无其他快档时恢复慢档;页面 `.task` 取消即 `removeJob`(含同模块去重/取消 continuation 幂等/无双重 resume)
+    - 后台真停:`scenePhase != .active`(inactive/background)→ 取消 ticker、取消全部 job 在途任务与共享模块请求、清快照缓存;所有共享 fetch 在入口与 Task 体内双守卫 `isForeground && !Task.isCancelled`;取消后旧 `completeJob` 由 token 校验忽略;回前台/冷启立即秒同步
+    - 秒同步:active 立即触发已注册页面 job + 内务 job + 全局模块拉取(chat digest `/api/chars`、朋友圈 `/api/posts?limit=30`、小说 `/api/stories`、天气/状态 `/api/state/summary` 若已配置)
+    - 防重复请求:四个模块共享单飞+1s 短 TTL 快照(`fetchChatDigests`/`fetchMomentsPosts`/`fetchStories`/`refreshSummary`,summary 增加 `requireForeground`);页面 ViewModel 与内务/全局任务共用同一在途请求;朋友圈/故事页面未激活时顺带刷新 CacheStore 磁盘缓存(页面激活时由页面合并后落盘)
+    - 未读通知评估与数据拉取解耦:`scheduleUnreadEvaluation` 串行队列(仅保留最新 digest 快照 + token),权限弹窗不阻塞会话列表刷新;停止时取消并清 pending/token
+  - **通知 `Services/NotificationCoordinator.swift`**:
+    - `NotificationGate`:统一权限门卫;`.authorized/.provisional/.ephemeral` 直接放行,`.denied` 静默,`.notDetermined` 仅在真正即将投递通知且 App active 时请求一次(单飞),后台返回 `.unavailable` 不弹窗;新增三态 `NotificationDeliveryOutcome`(`delivered/denied/unavailable`)与 `deliverOutcome`/`ensureAuthorizationOutcome`;`DreamLandingApp.init` 已删除冷启动授权请求(仅提前初始化 SignalCollector 设置 delegate 以保冷启通知点击)
+    - `ChatUnreadNotifier`(HomeFeedMonitor 扩展):读取共享 digest,按本地 `ChatReadStore`(既有 `dl_chat_read_seq_<charId>`)播种/计算未读;通知 title=角色名、body=`有 N 条未读消息`,userInfo 仅 `deep_link=dreamlanding://chat?char_id=<id>`/`char_id`,不含 preview/正文;固定 identifier `chat-unread-<charId>` + thread `chat-unread`;去重按 `dl_chat_notified_unread_<charId>` + `dl_chat_notified_seq_<charId>`(未读数与 lastSeq 都未变才跳过;新消息同数量不同 seq 会更新同一条;未读归零撤销通知并清两键;进入聊天室 `clear` 撤销通知但保留去重键避免离线重通知;正在该角色聊天室/见面室时抑制通知);权限被拒/投递失败不写键
+    - `HomeFeedMonitor`:数据改由共享 `/api/posts?limit=30` 与 `/api/stories` 快照提供;保留旧 UserDefaults 三基线 key(`last_seen_post_id`/`last_seen_comment_id`/`last_story_signature`)与判定逻辑;`StoryService.StoryBook` 新增可选 `background`/`bibleUpdatedAt` 与 `hasChapterCountField` 保留字段存在性,故事签名口径与旧版一致;基线改为投递后提交(.delivered/.denied 才落盘,`.unavailable` 保留重试);通知 deep_link 改 `dreamlanding://moments`(新帖/评论)/`dreamlanding://stories`(新故事)
+  - **App 内 deep_link `Services/AppRouter.swift`**:
+    - `AppRouter.shared` 保留 pending `routeRequest`/`chatOpenRequest`(带 UUID),解决通知回调早于视图挂载的冷启竞态;`SignalCollector` 通知 delegate `didReceive` 与 `DreamLandingApp.onOpenURL` 全部接 AppRouter;`UIApplication.shared.open`/Safari 路径已删除(全仓 grep 无 `UIApplication.shared.open`/`SFSafari`)
+    - 支持 `dreamlanding://parcels|settings|home|moments|stories|chat[?char_id=|/id]|meet`;legacy 裸 `home`/`moments` 兼容映射朋友圈;`dreamlanding://parcels` 仍到取件码;非聊天新路由清掉旧未消费聊天直达请求
+    - `ContentView` 消费 routeRequest 切 tab;`ChatListView` 等 digest 就绪(`hasFetchedOnce && !isInitialLoading`)后消费 chatOpenRequest 推入 `ChatRoomView`;离线/加载失败且 ChatCast 已知角色时构造兜底 digest 直达房间(先显缓存);未知角色仅在加载成功仍查无此角色时消费,加载失败保留待重试
+  - **页面接入**:
+    - 聊天列表/见面首页/朋友圈/书架/首页均 `.task` 注册慢档 job;`ChatRoomViewModel.runLoop`/`MeetRoomViewModel.run` 去掉自带 2.5s sleep 循环,历史/对账准备完成后注册快档 job;手动刷新/重试按钮传 `force: true`;取消/切后台不误置 `loadFailed`/`hasFetchedOnce`
+    - 朋友圈慢档刷新保留已翻页加载的旧帖:`preserveLoadedOlder` 合并最新窗口(同 id 以新数据/本地 mutationEpoch 更新),手动下拉/首刷仍截断最新 30;`isLoadingMore` 时跳过;磁盘仍由 `CacheStore` 截 30;书架/首页摘要改走共享单飞
+- 验证:
+  - **编译**:`ios/` 下 `xcodebuild -project DreamLanding.xcodeproj -scheme DreamLanding -configuration Debug -destination "generic/platform=iOS Simulator" -derivedDataPath /tmp/dl_dd_s5 CODE_SIGNING_ALLOWED=NO OTHER_SWIFT_FLAGS='$(inherited) -disable-sandbox' clean build` → **BUILD SUCCEEDED**(exit 0,0 error);新增/修改文件 **0 warning**;既有 9 类 warning(PickupCodeParser 3、ShiftOCRParser 3、SignalCollector 2、SettingsView Map 1;双架构日志 36 行)与基线一致未新增
+  - **探针(真实源文件)**:
+    - `AppRouter` 探针(实际 `AppRouter.swift`):**28/28 PASS** — URL 解析(parcels/moments/stories/meet/settings/home/chat?char_id/chat路径/未知+外链)、legacy 裸 home→朋友圈、pending route/chat 双消费与旧聊天请求清理、冷/热启时序模拟
+    - 模型/缓存探针(实际 StoryService/MomentsService/ChatService/CacheStore/DreamModels):**9/9 PASS** — StoryBook background/bibleUpdatedAt 解码、旧缓存缺新字段兼容、Codable 回环、CacheStore 书架回环、朋友圈评论字段、ChatDigest 解码
+    - 调度器状态机探针(实际 `SyncScheduler.swift` 在 macOS 以轻量 service/通知 stub 编译运行):**27/27 PASS** — 冷启 active 立即四模块各拉一次+未读/家园各评估一次+缓存各写一次、重复 active 忽略、并发 fetchChatDigests 单飞+TTL 复用、慢档注册即跑/取消后不再复活、inactive/background 真停(拒绝后台 fetch、计时器取消)、回前台重新秒同步、慢档在途被快档取消且快档退出后恢复
+  - **静态检查**:grep 确认旧 `Timer.publish`/300s 轮询已无,仅余调度器 ticker 的单个 `Task.sleep`(其余为既有 toast/stagger/动画短 sleep);无 `UIApplication.shared.open`/SFSafari;`requestAuthorization` 仅 `NotificationCoordinator` 门卫与既有 HealthKit;`server/` diff/status 为空;`git diff --check` 通过;pbxproj 仅 +12 行注册 3 新文件;HEAD 仍 `eade1f8`
+  - **独立审计**:子 agent 只读初检 **FAIL(1 Major M1 朋友圈慢档刷新冲掉已翻页旧帖 + m2-m7 行为边界 + m8 文档待补,无 Blocker,红线全过)** → 修复:①M1 慢档 `preserveLoadedOlder` 合并保留旧帖;②m2 未读去重改按 `lastSeq+未读数` 双键;③m3 HomeFeed 三态结果后再提交基线;④m4 恢复慢档加 `!hasActiveFastJob`;⑤m5 共享 fetch Task 体内前台/取消双守卫+summary requireForeground;⑥m6 未读评估移出数据链路串行异步;⑦m7 未知角色失败不消费 deep link;⑧故事签名保留字段存在性口径 → 复核 **PASS(无 Blocker/Major)**;残留 n1/n2/n3 中 n1(StoryBook chapter_count 存在性字段)、n2(ChatList/MeetHome 取消不置 hasFetchedOnce)已再修并通过 clean build;n3 仅未发布中间版本键兼容,无影响
+- **本地通知能力边界(诚实声明,§2)**:
+  - 本片**不做 APNs**,通知为纯本地通知路线;App 被系统杀死/用户强杀/长时间后台挂起后,**无法主动发现新消息也无法主动发通知**(不存在可预排程的未读内容);HomeFeed/聊天未读通知的有效窗口仅限 **App 前台运行期间**;切到后台/非 active 时调度器立即停轮询、取消在途请求(后台真停,省电),因此后台期间不会再产生新的聊天未读/家园动态本地通知;已投递通知在锁屏/通知中心可见取决于系统权限与通知中心状态
+  - 既有地理围栏/位置后台能力触发的「快递驿站到了」本地通知仍可在后台由系统位置事件触发(需已有通知权限),不属于本轮询通道;现有 `BGAppRefreshTask` 仍只做原有位置报告(`buildAndSendReport`),未用于聊天/家园轮询
+  - 锁屏可见依赖用户授予 `.alert/.sound` 权限与 `UNUserNotificationCenterDelegate.willPresent` 的 `[.banner,.list,.sound]`;通知权限首次请求仅发生在真正即将投递聊天未读/家园动态/驿站通知前(单飞、仅前台),冷启不再无条件弹窗;被拒绝静默降级(不重复弹);用户后续在系统设置开启后下一次检查即可恢复
+- **验收自检(S5_TASK §1-§4)**:
+  - [x] 秒同步:scenePhase active(冷启 initial:true/回前台)→ 立即触发页面/内务 job 与 chat digest/朋友圈/小说/摘要四模块增量;多源单飞防重复
+  - [x] 前台分级快轮询:聊天室/见面室 2.5s 快档,列表/朋友圈/书架/见面首页/首页 15s 慢档,快档暂停慢档、退出恢复;后台(含 inactive)真停(取消 ticker/job/共享请求,前台守卫拦截新请求)
+  - [x] HomeFeedMonitor 扩展:共享 `/api/chars` digest `last_seq` 对比本地 `dl_chat_read_seq_<id>` → 未读→本地通知;文案=角色名+未读数,无正文/preview;identifier/thread/UserDefaults(未读数+seq)去重,变化更新同一条,归零/进房撤销;权限仅首次投递前请求
+  - [x] deep_link 点击 App 内路由:通知 delegate 与 onOpenURL 统一 AppRouter;冷启 pending 保留 + 热启 @Published 观察;聊天室直达/朋友圈/故事/取件码/设置/见面均 App 内切 tab/推页;不再开 Safari;legacy 深链兼容
+  - [x] 统一编排:旧 300s Timer 与 didBecomeActive 观察者删除,300s posts/stories、15s 未读、页面快慢档全部并入 SyncScheduler;共享单飞+TTL 防重复请求
+  - [x] 红线:server 零改动;无 APNs;无 POST 实弹(验证仅只读 GET 探针/静态);未 git commit;新文件手动注册 pbxproj;clean build `/tmp/dl_dd_s5` 0 error 0 新增 warning
+  - [x] 独立子 agent 审计(初检 FAIL → 修复 → 复核 PASS → n1/n2 再修 + 最终 clean build);回写 progress.md/task_plan.md;任务书归档 docs/tasks/S5_TASK.md
+- **文件清单**:
+  - 新增 `ios/DreamLanding/Services/SyncScheduler.swift`
+  - 新增 `ios/DreamLanding/Services/NotificationCoordinator.swift`
+  - 新增 `ios/DreamLanding/Services/AppRouter.swift`
+  - 修改 `ios/DreamLanding/DreamLandingApp.swift`
+  - 修改 `ios/DreamLanding/ContentView.swift`
+  - 修改 `ios/DreamLanding/Services/SignalCollector.swift`
+  - 修改 `ios/DreamLanding/Services/StoryService.swift`
+  - 修改 `ios/DreamLanding/Views/ChatView.swift`
+  - 修改 `ios/DreamLanding/Views/MeetView.swift`
+  - 修改 `ios/DreamLanding/Views/MomentsView.swift`
+  - 修改 `ios/DreamLanding/Views/StoryView.swift`
+  - 修改 `ios/DreamLanding/Views/HomeView.swift`
+  - 修改 `ios/DreamLanding.xcodeproj/project.pbxproj`(手工注册 3 新文件,+12 行)
+  - 归档 `docs/tasks/S5_TASK.md`(原根目录 S5_TASK.md 移动归档)
+- **遗留问题/说明**:
+  - 未做运行时验证:本环境无模拟器运行时(`xcrun simctl list runtimes` 为空),通知权限时序/锁屏展示/点击冷热启路由/后台真停/15s 与 2.5s 实节拍均经静态审查+状态机探针+编译,真机验收待主人 Xcode ⌘R
+  - 未做可选加分项:Reachability 蜂窝网络分级未做(现有 scenePhase+快慢档已统一);BGTaskScheduler 未扩展用于通知(评估:本地通知无预排程内容,后台唤醒不可靠,需 APNs 才能解决,本片按红线不做 APNs)
+  - 通知文案:聊天未读严格仅角色名+未读数;HomeFeed 既有的新朋友圈/评论/故事通知沿用原正文摘要样式(未扩大改动面),仅 deep_link 改为 App 内朋友圈/故事路由
+  - 故事签名新增 `StoryBook.hasChapterCountField` 仅用于兼容旧版“三字段判空”签名口径(缓存 JSON 新增 `has_chapter_count` 字段,旧缓存缺省可解码);当前 4 本书均有章节/时间戳,无实际触发
+  - 允许的边界:通知权限未授权/被拒/系统关闭时本地通知静默跳过(列表红角标与站内仍工作);App 后台/被杀不会主动发新通知(见上诚实声明)
+  - 本次**未 git commit**,HEAD 仍 `eade1f8`;根目录任务书已归档 `docs/tasks/`,根目录无 S5_TASK.md 残留;`s5_dsh.log` 为本地过程日志(.gitignore),统一提交勿纳入;`dreamlanding_sop（作者）.md` 为既有未跟踪文档未动;探针/日志均在 /tmp,不入库

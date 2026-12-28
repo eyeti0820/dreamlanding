@@ -8,32 +8,23 @@ struct DreamLandingApp: App {
 
     init() {
         Self.registerBackgroundTasks()
-        // 1227 fix(audit4): 通知授权方法此前无人调用, 家园动态横幅永不弹 — 启动即请求授权
-        Task { @MainActor in
-            _ = await SignalCollector.shared.requestNotificationPermission()
-        }
+        // S5: 通知权限不再冷启动即请求；改由 NotificationGate 在“首次即将发通知前”按需请求
+        // 但仍需尽早初始化 SignalCollector(设置 UNUserNotificationCenter.delegate)，
+        // 否则通知点击冷启动时 didReceive 可能早于 delegate 注册而丢失 deep_link。
+        _ = SignalCollector.shared
     }
 
     var body: some Scene {
         WindowGroup {
             ContentView()
                 .onOpenURL { url in
-                    if url.scheme?.lowercased() == "dreamlanding" {
-                        let target = (url.host ?? url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))).lowercased()
-                        if target == "parcels" {
-                            NotificationCenter.default.post(name: .dreamNavigateToTab, object: DreamTab.parcels)
-                            return
-                        } else if target == "settings" {
-                            NotificationCenter.default.post(name: .dreamNavigateToTab, object: DreamTab.settings)
-                            return
-                        } else if target == "home" {
-                            NotificationCenter.default.post(name: .dreamNavigateToTab, object: DreamTab.home)
-                            return
-                        }
-                    }
+                    // S5 deep_link：统一走 App 内 SwiftUI 路由(冷启/热启；不再打开 Safari)
+                    if AppRouter.shared.handle(url: url) { return }
                     _ = DreamConfigStore.shared.applyConfigImport(rawText: url.absoluteString)
                 }
-                .onChange(of: scenePhase) { _, newPhase in
+                .onChange(of: scenePhase, initial: true) { _, newPhase in
+                    // S5 秒同步/后台真停：统一调度器先处理相位，再执行原有活跃/后台逻辑
+                    SyncScheduler.shared.handleScenePhase(newPhase)
                     if newPhase == .active {
                         SignalCollector.shared.handleAppDidBecomeActive()
                         Self.scheduleAppRefresh()
@@ -41,7 +32,7 @@ struct DreamLandingApp: App {
                             Task {
                                 _ = try? await DreamAPIClient.shared.sendSleepSignal(event: "phone_active", source: "ios")
                                 if DreamConfigStore.shared.liveActivityEnabled {
-                                    _ = try? await DreamAPIClient.shared.fetchSummary()
+                                    _ = try? await SyncScheduler.shared.refreshSummaryInForeground(force: true)
                                 }
                             }
                         }

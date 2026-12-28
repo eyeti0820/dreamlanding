@@ -62,7 +62,18 @@ final class MomentsViewModel: ObservableObject {
 
     func refresh() async {
         await loadActors(force: true)
-        await loadFirstPage()
+        await loadFirstPage(force: true)
+    }
+
+    /// S5 慢档轮询入口(15s，由统一调度器驱动；进入/回前台也会立即触发一次)。
+    /// 已翻页加载更多时保留已加载旧帖，只合并最新窗口，避免 15s 刷新把用户正在看的旧帖冲掉。
+    func periodicSync() async {
+        if !didLoadOnce {
+            await loadInitialIfNeeded()
+        } else {
+            if isLoadingMore { return }
+            await loadFirstPage(force: false, preserveLoadedOlder: true)
+        }
     }
 
     // MARK: 账号(主人 = type master)
@@ -88,7 +99,7 @@ final class MomentsViewModel: ObservableObject {
 
     // MARK: 列表加载 / 分页
 
-    private func loadFirstPage() async {
+    private func loadFirstPage(force: Bool = false, preserveLoadedOlder: Bool = false) async {
         guard !isInitialLoading else { return }
         isInitialLoading = true
         let startEpoch = mutationEpoch
@@ -96,31 +107,45 @@ final class MomentsViewModel: ObservableObject {
             isInitialLoading = false
             isSyncing = false
         }
-        do {
-            let response = try await MomentsService.fetchPosts(limit: CacheStore.momentsWindowLimit)
-            guard !Task.isCancelled else { return }
-            let fetched = response.posts.sorted { $0.id > $1.id }
-            let merged: [MomentsPost]
-            if mutationEpoch == startEpoch {
-                merged = fetched
-            } else {
-                // 拉取期间本地有新操作(发帖/点赞/评论)：保留这些较新的本地版本，避免被旧快照覆盖
-                var byId: [Int: MomentsPost] = [:]
-                for post in fetched { byId[post.id] = post }
-                for post in posts where (mutationEpochByPost[post.id] ?? 0) > startEpoch {
+        guard let response = await SyncScheduler.shared.fetchMomentsPosts(force: force) else {
+            // 静默降级: 已有缓存/数据保留, 空列表显示占位(后台取消不置错态)
+            if Task.isCancelled { return }
+            if posts.isEmpty { loadFailed = true }
+            return
+        }
+        guard !Task.isCancelled else { return }
+        let fetched = response.posts.sorted { $0.id > $1.id }
+        let merged: [MomentsPost]
+        if preserveLoadedOlder {
+            // 慢档后台刷新：以云端最新窗口更新同 id 帖，保留本地已翻页加载的更早帖与期间本地变更
+            var byId: [Int: MomentsPost] = [:]
+            for post in fetched { byId[post.id] = post }
+            for post in posts {
+                if byId[post.id] != nil {
+                    if (mutationEpochByPost[post.id] ?? 0) > startEpoch {
+                        byId[post.id] = post
+                    }
+                } else {
                     byId[post.id] = post
                 }
-                merged = byId.values.sorted { $0.id > $1.id }
             }
-            let trimmed = Array(merged.prefix(CacheStore.momentsWindowLimit))
-            posts = trimmed
-            hasMore = response.hasMore && !trimmed.isEmpty
-            loadFailed = false
-            CacheStore.saveMomentsPosts(trimmed)
-        } catch {
-            // 静默降级: 已有缓存/数据保留, 空列表显示占位
-            if posts.isEmpty { loadFailed = true }
+            merged = byId.values.sorted { $0.id > $1.id }
+        } else if mutationEpoch == startEpoch {
+            merged = fetched
+        } else {
+            // 拉取期间本地有新操作(发帖/点赞/评论)：保留这些较新的本地版本，避免被旧快照覆盖
+            var byId: [Int: MomentsPost] = [:]
+            for post in fetched { byId[post.id] = post }
+            for post in posts where (mutationEpochByPost[post.id] ?? 0) > startEpoch {
+                byId[post.id] = post
+            }
+            merged = byId.values.sorted { $0.id > $1.id }
         }
+        let output = preserveLoadedOlder ? merged : Array(merged.prefix(CacheStore.momentsWindowLimit))
+        posts = output
+        hasMore = response.hasMore && !output.isEmpty
+        loadFailed = false
+        CacheStore.saveMomentsPosts(output)
     }
 
     func loadMoreIfNeeded(currentPost: MomentsPost) async {
@@ -328,7 +353,11 @@ struct MomentsView: View {
             .refreshable { await model.refresh() }
         }
         .toolbar(.hidden, for: .navigationBar)
-        .task { await model.loadInitialIfNeeded() }
+        .task {
+            await SyncScheduler.shared.runPeriodicJob(tier: .slow, module: .moments) {
+                await model.periodicSync()
+            }
+        }
         .sheet(isPresented: $showCompose) {
             MomentComposeView(model: model)
         }

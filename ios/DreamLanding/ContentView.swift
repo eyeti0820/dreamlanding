@@ -76,6 +76,7 @@ enum DreamTab: String, CaseIterable, Identifiable {
 struct ContentView: View {
     @State private var selectedTab: DreamTab = .home
     @State private var isDrawerOpen = false
+    @StateObject private var router = AppRouter.shared
 
     var body: some View {
         ZStack(alignment: .leading) {
@@ -113,6 +114,22 @@ struct ContentView: View {
                         selectedTab = tab
                     }
                 }
+            }
+            .onChange(of: router.routeRequest, initial: true) { _, request in
+                guard let request else { return }
+                // S5 deep_link：通知点击/外部 URL 统一 App 内切换 tab；聊天室直达由 ChatListView 消费 chatOpenRequest
+                let targetTab: DreamTab
+                switch request.route {
+                case .tab(let tab):
+                    targetTab = tab
+                case .chat:
+                    targetTab = .chat
+                }
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    isDrawerOpen = false
+                    selectedTab = targetTab
+                }
+                router.consumeRouteRequest(request.id)
             }
 
             // 收起状态：贴边小书签标签，点一下弹出侧边栏

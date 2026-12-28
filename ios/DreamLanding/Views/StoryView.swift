@@ -554,10 +554,19 @@ private final class StoryShelfViewModel: ObservableObject {
 
     func refresh() async {
         didLoad = true
-        await load()
+        await load(force: true)
     }
 
-    private func load() async {
+    /// S5 慢档轮询入口(15s，由统一调度器驱动；进入/回前台立即触发一次)。
+    func syncFromScheduler() async {
+        if !didLoad {
+            await loadIfNeeded()
+        } else {
+            await load(force: false)
+        }
+    }
+
+    private func load(force: Bool = false) async {
         guard !isLoading else { return }
         isLoading = true
         defer {
@@ -565,16 +574,16 @@ private final class StoryShelfViewModel: ObservableObject {
             isSyncing = false
             hasLoadedOnce = true
         }
-        do {
-            let list = try await StoryService.fetchStories()
-            guard !Task.isCancelled else { return }
-            books = list
-            loadFailed = false
-            CacheStore.saveStories(list)
-        } catch {
+        guard let list = await SyncScheduler.shared.fetchStories(force: force) else {
             // 静默降级：联网失败不弹窗；空书架显示占位 + 重试，已有缓存/列表保留旧数据
+            if Task.isCancelled { return }
             if books.isEmpty { loadFailed = true }
+            return
         }
+        guard !Task.isCancelled else { return }
+        books = list
+        loadFailed = false
+        CacheStore.saveStories(list)
     }
 }
 
@@ -799,7 +808,11 @@ struct StoryShelfView: View {
                 .refreshable { await model.refresh() }
             }
         }
-        .task { await model.loadIfNeeded() }
+        .task {
+            await SyncScheduler.shared.runPeriodicJob(tier: .slow, module: .stories) {
+                await model.syncFromScheduler()
+            }
+        }
     }
 
     private var shelfHeader: some View {

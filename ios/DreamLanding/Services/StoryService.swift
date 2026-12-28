@@ -14,20 +14,30 @@ struct StoryBook: Codable, Identifiable, Hashable {
     let chapterByChars: Int?
     let lastChapterAt: String?
     let createdAt: String?
+    /// 故事背景前缀(仅 HomeFeedMonitor 故事签名用于判新；不展示、不参与阅读器排版)。
+    let background: String?
+    /// 故事圣经更新时间(同上，仅参与故事签名)。
+    let bibleUpdatedAt: String?
+    /// 接口是否显式携带 chapter_count(旧版 HomeFeedMonitor 故事签名按“三字段是否 nil”判空，需保留字段存在性)。
+    let hasChapterCountField: Bool
     /// 仅详情接口 `GET /api/stories/{sid}` 携带目录；列表项为 nil。
     let chapters: [StoryChapterSummary]?
 
     enum CodingKeys: String, CodingKey {
-        case id, title, cast, enabled, chapters
+        case id, title, cast, enabled, chapters, background
         case chapterCount = "chapter_count"
         case chapterByChars = "chapter_by_chars"
         case lastChapterAt = "last_chapter_at"
         case createdAt = "created_at"
+        case bibleUpdatedAt = "bible_updated_at"
+        case hasChapterCountField = "has_chapter_count"
     }
 
     init(id: Int, title: String, cast: [String] = [], enabled: Bool = true,
          chapterCount: Int = 0, chapterByChars: Int? = nil,
          lastChapterAt: String? = nil, createdAt: String? = nil,
+         background: String? = nil, bibleUpdatedAt: String? = nil,
+         hasChapterCountField: Bool = true,
          chapters: [StoryChapterSummary]? = nil) {
         self.id = id
         self.title = title
@@ -37,6 +47,9 @@ struct StoryBook: Codable, Identifiable, Hashable {
         self.chapterByChars = chapterByChars
         self.lastChapterAt = lastChapterAt
         self.createdAt = createdAt
+        self.background = background
+        self.bibleUpdatedAt = bibleUpdatedAt
+        self.hasChapterCountField = hasChapterCountField
         self.chapters = chapters
     }
 
@@ -57,6 +70,10 @@ struct StoryBook: Codable, Identifiable, Hashable {
         chapterByChars = try box.decodeIfPresent(Int.self, forKey: .chapterByChars)
         lastChapterAt = try box.decodeIfPresent(String.self, forKey: .lastChapterAt)
         createdAt = try box.decodeIfPresent(String.self, forKey: .createdAt)
+        background = try? box.decodeIfPresent(String.self, forKey: .background)
+        bibleUpdatedAt = try? box.decodeIfPresent(String.self, forKey: .bibleUpdatedAt)
+        hasChapterCountField = box.contains(.chapterCount)
+            || ((try? box.decodeIfPresent(Bool.self, forKey: .hasChapterCountField)) ?? false)
         chapters = try box.decodeIfPresent([StoryChapterSummary].self, forKey: .chapters)
     }
 

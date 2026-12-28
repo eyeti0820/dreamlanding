@@ -7,7 +7,7 @@
 把家园「朋友圈/我们的故事」与「chat 聊天/见面」做进 DreamLanding iOS App(SwiftUI 原生),**对齐现有已上线功能、后端零改动**,与云端同一套库双向异步同步(微信/飞书式),消息提醒 App 直接收。
 
 ## Current Phase
-**S1 导航骨架+朋友圈 + S2 故事书架+阅读器 + S3 chat 聊天 + S3P1 故事书 UI 精修 + S3P2 定位 WiFi-SSID 加固 + S4 见面(全新 UI)+聊天背景只读渲染 + S4.5 四模块轻量本地缓存 已完成(独立审计 PASS,待主人真机验收);下一片 S5 同步+通知集成**
+**S1 导航骨架+朋友圈 + S2 故事书架+阅读器 + S3 chat 聊天 + S3P1 故事书 UI 精修 + S3P2 定位 WiFi-SSID 加固 + S4 见面(全新 UI)+聊天背景只读渲染 + S4.5 四模块轻量本地缓存 + S5 同步+通知集成 已完成(独立审计 PASS,待主人真机验收);下一片 S6 总审计+真机验收**
 
 ## 主人拍板定稿(2026-12-27)
 - A1 架构:**全原生 SwiftUI**
@@ -77,12 +77,13 @@
 - 验证:clean build `/tmp/dl_dd_s45` BUILD SUCCEEDED(0 error,改动/新增文件 0 warning,既有 9 类 warning 不新增);模型/CacheStore/并发探针全 PASS;只读 GET 验证 moments limit=30 与 meet user 行 meta.mode=meet;子 agent 独立审计初检 **PASS with minors**(5 项)→全部修复→复核 **PASS**(无 Blocker/Major)
 - **Status:** done (2026-12-28;DSH 执行完毕;独立审计 PASS;未实弹任何 POST;未 git commit;真机验收待主人)
 
-### S5: 同步+通知集成 【pending】
-- 打开 App 秒同步(scenePhase active 立即拉);前台快轮询(参照网页 2.5s/15s 分级)
-- HomeFeedMonitor 扩展:/api/chars last_seq 对比本地已读→未达发本地通知(锁屏可见,复用现有 UNUserNotificationCenter+deep_link 体系)
-- 通知点击 deep_link→App 内对应页(不再开 Safari)
-- 与现有 300s posts/stories 轮询统一编排,避免双轮询
-- **Status:** pending
+### S5: 同步+通知集成 【done】
+- 任务书 `S5_TASK.md`(已归档 `docs/tasks/S5_TASK.md`);后端零改动、无 APNs、无新增 POST、未 git commit(HEAD 仍 `eade1f8`);新增 `Services/SyncScheduler.swift`/`Services/NotificationCoordinator.swift`/`Services/AppRouter.swift`,修改 `DreamLandingApp`/`ContentView`/`SignalCollector`/`StoryService`/`ChatView`/`MeetView`/`MomentsView`/`StoryView`/`HomeView`/`project.pbxproj`(手工注册 3 新文件,+12 行)
+- **统一调度器**:全 App 唯一 ticker 循环;`scenePhase active`(initial:true 冷启/回前台)立即秒同步四模块(chat digest/朋友圈/小说/摘要)+已注册页面/内务 job;前台快档 2.5s(聊天室/见面室)与慢档 15s(聊天列表/见面首页/朋友圈/书架/首页),快档暂停并取消在途慢档、退出恢复;内务 15s `/chat/api/chars` 未读检查 + 300s 家园动态检查;旧 SignalCollector 300s Timer+didBecomeActive 观察者删除;`inactive/background` 真停(取消 ticker/job/共享请求+清缓存,共享 fetch 入口与 Task 体内双守卫);四模块共享单飞+1s TTL,页面与内务/全局共用请求;未读评估串行异步不阻塞列表
+- **通知**:`NotificationGate` 权限只在首次真正投递前请求(前台、单飞;冷启不再弹;denied 静默);`ChatUnreadNotifier` 按 `dl_chat_read_seq_<id>` 计算未读,文案仅角色名+「有 N 条未读消息」(无正文/preview),固定 identifier `chat-unread-<id>`+thread,按 `dl_chat_notified_unread_*` + `dl_chat_notified_seq_*` 去重(未变不重发、变化更新同条、同数量新消息按 seq 可再提醒、归零/进房撤销、房内抑制);HomeFeedMonitor 改用共享 `/api/posts?limit=30` 与 `/api/stories` 快照,旧三基线 key 保留、StoryBook 新字段兼容旧缓存、投递结果后才提交基线;诚实边界:本地通知仅前台有效,杀进程/长后台无法主动发(无 APNs)
+- **deep_link**:`AppRouter` pending 请求总线(通知 delegate 与 onOpenURL 统一);冷启(通知回调早于视图挂载由 pending+initial onChange 兜底,`SignalCollector` 在 App.init 提前设 delegate)/热启都能 App 内切 tab/直达聊天室(等 digest 就绪,离线已知角色可兜底进房)/朋友圈/故事/取件码/见面/设置;彻底移除 Safari/`UIApplication.shared.open`;legacy 裸 `home`/`dreamlanding://parcels` 兼容
+- 验证:clean build `/tmp/dl_dd_s5` BUILD SUCCEEDED(0 error,新/改文件 0 warning,既有 9 类 warning 不变);AppRouter 探针 28/28、模型/缓存探针 9/9、调度器状态机探针(真实源文件+stub)27/27;独立子 agent 审计初检 FAIL(1 Major + 8 Minor(含故事签名兼容建议),无 Blocker) → 修复 → 复核 **PASS**(无 Blocker/Major;n1/n2 再修);无模拟器运行时,真机验收待主人
+- **Status:** done (2026-12-28;DSH 执行完毕;独立审计复核 PASS;未实弹 POST;未 git commit;真机验收待主人)
 
 ### S6: 总审计+真机验收 【pending】
 - 每片:DSH 产出→**DSH 调子 agent 独立审计**(对照验收标准)→回写三件套

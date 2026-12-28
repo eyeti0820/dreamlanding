@@ -1177,33 +1177,27 @@ final class MeetHomeViewModel: ObservableObject {
     @Published private(set) var loadFailed = false
 
     private var hasFetchedOnce = false
-    private static let pollIntervalNanos: UInt64 = 15_000_000_000
 
+    /// S5: 见面首页归入慢档(15s)，由统一调度器驱动。
     func runPolling() async {
-        await refresh()
-        while !Task.isCancelled {
-            do {
-                try await Task.sleep(nanoseconds: Self.pollIntervalNanos)
-            } catch {
-                break
-            }
-            if Task.isCancelled { break }
-            await refresh()
+        await SyncScheduler.shared.runPeriodicJob(tier: .slow, module: .meetHome) { [weak self] in
+            await self?.refresh()
         }
     }
 
-    func refresh() async {
+    func refresh(force: Bool = false) async {
         if !hasFetchedOnce { isInitialLoading = true }
-        defer {
-            isInitialLoading = false
+        defer { isInitialLoading = false }
+        guard let chars = await SyncScheduler.shared.fetchChatDigests(force: force) else {
+            if Task.isCancelled { return }
             hasFetchedOnce = true
-        }
-        do {
-            digests = try await ChatService.fetchChars()
-            loadFailed = false
-        } catch {
             if digests.isEmpty { loadFailed = true }
+            return
         }
+        guard !Task.isCancelled else { return }
+        digests = chars
+        loadFailed = false
+        hasFetchedOnce = true
     }
 }
 
@@ -1270,7 +1264,7 @@ struct MeetHomeView: View {
                 }
                 Spacer()
                 Button {
-                    Task { await model.refresh() }
+                    Task { await model.refresh(force: true) }
                 } label: {
                     Image(systemName: "arrow.clockwise")
                         .font(.system(size: 14, weight: .semibold))
@@ -1306,7 +1300,7 @@ struct MeetHomeView: View {
                     .font(.subheadline)
                     .foregroundStyle(MeetPalette.inkSecondary)
                 Button {
-                    Task { await model.refresh() }
+                    Task { await model.refresh(force: true) }
                 } label: {
                     Text("重试")
                         .font(.footnote.weight(.semibold))
@@ -1509,7 +1503,6 @@ final class MeetRoomViewModel: ObservableObject {
 
     private static let pageSize = 20
     private static let latestWindowLimit = CacheStore.meetWindowLimit
-    private static let pollIntervalNanos: UInt64 = 2_500_000_000
 
     init(digest: ChatDigest, initialScene: String, initialNote: String) {
         self.digest = digest
@@ -1530,7 +1523,7 @@ final class MeetRoomViewModel: ObservableObject {
         }
     }
 
-    // MARK: 主循环(进入见面 → 历史 → 2.5s poll)
+    // MARK: 主循环(进入见面 → 历史 → 统一调度器快档 2.5s poll；后台暂停)
 
     func run() async {
         if !hasLoadedOnce { hasLoadedOnce = true }
@@ -1539,14 +1532,8 @@ final class MeetRoomViewModel: ObservableObject {
         _ = await entered
         await history
         guard !Task.isCancelled, !loadFailed else { return }
-        while !Task.isCancelled {
-            await pollOnce()
-            guard !Task.isCancelled else { break }
-            do {
-                try await Task.sleep(nanoseconds: Self.pollIntervalNanos)
-            } catch {
-                break
-            }
+        await SyncScheduler.shared.runPeriodicJob(tier: .fast, module: .meetRoom(charId)) { [weak self] in
+            await self?.pollOnce()
         }
     }
 
@@ -1893,6 +1880,7 @@ final class MeetRoomViewModel: ObservableObject {
     // MARK: 增量轮询(原始 since 前进；只渲染 meetFilter 行)
 
     private func pollOnce() async {
+        guard !Task.isCancelled else { return }
         pollRequestCounter += 1
         let requestID = pollRequestCounter
         let since = sinceSeq

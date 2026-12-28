@@ -198,40 +198,33 @@ final class ChatListViewModel: ObservableObject {
     @Published private(set) var readSeqs: [String: Int] = [:]
     @Published private(set) var isInitialLoading = false
     @Published private(set) var loadFailed = false
+    @Published private(set) var hasFetchedOnce = false
 
-    private var hasFetchedOnce = false
-    private static let pollIntervalNanos: UInt64 = 15_000_000_000
-
+    /// S5: 列表页为慢档(15s)，由统一调度器驱动；页面消失自动注销，后台暂停。
     func runPolling() async {
-        await refresh()
-        while !Task.isCancelled {
-            do {
-                try await Task.sleep(nanoseconds: Self.pollIntervalNanos)
-            } catch {
-                break
-            }
-            if Task.isCancelled { break }
-            await refresh()
+        await SyncScheduler.shared.runPeriodicJob(tier: .slow, module: .chatList) { [weak self] in
+            await self?.refresh()
         }
     }
 
-    func refresh() async {
+    func refresh(force: Bool = false) async {
         if !hasFetchedOnce { isInitialLoading = true }
-        defer {
-            isInitialLoading = false
+        defer { isInitialLoading = false }
+        guard let chars = await SyncScheduler.shared.fetchChatDigests(force: force) else {
+            // 取消(页面消失/切后台)不标记首刷完成，避免未知角色 deep_link 误判为“加载成功且无此角色”
+            if Task.isCancelled { return }
             hasFetchedOnce = true
-        }
-        do {
-            let chars = try await ChatService.fetchChars()
-            for digest in chars {
-                ChatReadStore.seedIfNeeded(charId: digest.charId, lastSeq: digest.lastSeq)
-            }
-            digests = chars
-            reloadReadState()
-            loadFailed = false
-        } catch {
             if digests.isEmpty { loadFailed = true }
+            return
         }
+        guard !Task.isCancelled else { return }
+        for digest in chars {
+            ChatReadStore.seedIfNeeded(charId: digest.charId, lastSeq: digest.lastSeq)
+        }
+        digests = chars
+        reloadReadState()
+        loadFailed = false
+        hasFetchedOnce = true
     }
 
     func reloadReadState() {
@@ -261,6 +254,8 @@ struct ChatListView: View {
     @State private var meetSheetDigest: ChatDigest?
     @State private var pendingMeetLaunch: MeetLaunchRoute?
     @State private var meetRoute: MeetLaunchRoute?
+    @ObservedObject private var router = AppRouter.shared
+    @State private var deepLinkDigest: ChatDigest?
 
     var body: some View {
         ZStack {
@@ -272,7 +267,22 @@ struct ChatListView: View {
         }
         .toolbar(.hidden, for: .navigationBar)
         .task { await model.runPolling() }
-        .onAppear { model.reloadReadState() }
+        .onAppear {
+            model.reloadReadState()
+            handleChatDeepLinkIfNeeded()
+        }
+        .onChange(of: router.chatOpenRequest?.id, initial: true) { _, _ in
+            handleChatDeepLinkIfNeeded()
+        }
+        .onChange(of: model.digests, initial: true) { _, _ in
+            handleChatDeepLinkIfNeeded()
+        }
+        .onChange(of: model.hasFetchedOnce, initial: true) { _, _ in
+            handleChatDeepLinkIfNeeded()
+        }
+        .navigationDestination(item: $deepLinkDigest) { digest in
+            ChatRoomView(digest: digest)
+        }
         .sheet(item: $meetSheetDigest, onDismiss: {
             if let pending = pendingMeetLaunch {
                 pendingMeetLaunch = nil
@@ -286,6 +296,34 @@ struct ChatListView: View {
         }
         .navigationDestination(item: $meetRoute) { route in
             MeetRoomView(digest: route.digest, initialScene: route.scene, initialNote: route.note)
+        }
+    }
+
+    /// S5 deep_link 直达聊天室：等 digest 列表就绪后消费 pending 请求；
+    /// 离线/首次加载失败时用本地角色表构造兜底 digest(聊天室仍可秒显缓存)。
+    /// 拉取失败且未知角色时不消费请求，保留待下次刷新成功再判断，避免静默丢深链。
+    private func handleChatDeepLinkIfNeeded() {
+        guard let request = router.chatOpenRequest else { return }
+        if let digest = model.digests.first(where: { $0.charId == request.charId }) {
+            router.consumeChatOpenRequest(request.id)
+            deepLinkDigest = digest
+            return
+        }
+        guard model.hasFetchedOnce, !model.isInitialLoading else { return }
+        if ChatCast.names[request.charId] != nil {
+            router.consumeChatOpenRequest(request.id)
+            deepLinkDigest = ChatDigest(
+                charId: request.charId,
+                name: ChatCast.name(for: request.charId),
+                avatar: "",
+                lastSeq: 0
+            )
+            return
+        }
+        // 未知角色：若本次加载成功(非离线失败)仍查无此角色则视为无效请求并消费；
+        // 若加载失败则保留，待后续刷新成功后再决定
+        if !model.loadFailed {
+            router.consumeChatOpenRequest(request.id)
         }
     }
 
@@ -365,7 +403,7 @@ struct ChatListView: View {
                 .font(.subheadline)
                 .foregroundStyle(ChatPalette.secondaryText)
             Button {
-                Task { await model.refresh() }
+                Task { await model.refresh(force: true) }
             } label: {
                 Text("重试")
                     .font(.footnote.weight(.semibold))
@@ -423,7 +461,7 @@ struct ChatListView: View {
             .background(ChatPalette.listRow)
         }
         .background(ChatPalette.listRow)
-        .refreshable { await model.refresh() }
+        .refreshable { await model.refresh(force: true) }
     }
 }
 
@@ -525,7 +563,6 @@ final class ChatRoomViewModel: ObservableObject {
 
     private static let pageSize = 50
     private static let latestWindowLimit = CacheStore.chatWindowLimit
-    private static let pollIntervalNanos: UInt64 = 2_500_000_000
 
     init(digest: ChatDigest) {
         self.digest = digest
@@ -553,13 +590,14 @@ final class ChatRoomViewModel: ObservableObject {
         return errors
     }
 
-    // MARK: 轮询主循环(进入 2.5s 一轮；上滑翻页独立发起)
+    // MARK: 进入准备 + 快档轮询(统一调度器 2.5s；后台暂停；页面消失注销)
 
     func runLoop() async {
         if !hasLoadedOnce {
             hasLoadedOnce = true
-            // 点进聊天室即清红角标
+            // 点进聊天室即清红角标 + 撤销该角色未读本地通知
             ChatReadStore.markRead(charId: charId, seq: digest.lastSeq)
+            ChatUnreadNotifier.clear(charId: charId)
         }
         // 对齐 web openChat：服务端若残留 meet(上次退出失败/被杀/响应丢失)，进聊天室先静默切回 chat
         isInitialLoading = true
@@ -569,16 +607,11 @@ final class ChatRoomViewModel: ObservableObject {
             return
         }
         await loadLatestHistory()
-        guard !loadFailed else { return }
+        guard !Task.isCancelled, !loadFailed else { return }
 
-        while !Task.isCancelled {
-            await pollOnce()
-            guard !Task.isCancelled else { break }
-            do {
-                try await Task.sleep(nanoseconds: Self.pollIntervalNanos)
-            } catch {
-                break
-            }
+        // 快档 job：进入立即 poll 一次，之后由统一调度器按 2.5s 节拍触发
+        await SyncScheduler.shared.runPeriodicJob(tier: .fast, module: .chatRoom(charId)) { [weak self] in
+            await self?.pollOnce()
         }
     }
 
@@ -758,6 +791,7 @@ final class ChatRoomViewModel: ObservableObject {
     // MARK: 增量轮询
 
     private func pollOnce() async {
+        guard !Task.isCancelled else { return }
         pollRequestCounter += 1
         let requestID = pollRequestCounter
         let since = sinceSeq
