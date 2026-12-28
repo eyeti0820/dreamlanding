@@ -44,11 +44,12 @@ enum DreamTheme {
             : UIColor(red: 0.16, green: 0.145, blue: 0.13, alpha: 0.16)
     })
 
-    // 卡片双层立体影(配方与 StoryView.StoryPalette 逐值一致,直接抄色值不 import)
+    // 卡片双层立体影(配方与 StoryView.StoryPalette 逐值一致,直接抄色值不 import;
+    // S11: ambient light α 0.12→0.16 加深,主人真机反馈主页彩卡浮起感不足,dark/其余值不动)
     static let shadowAmbient = Color(UIColor { traits in
         traits.userInterfaceStyle == .dark
             ? UIColor(white: 0, alpha: 0.30)
-            : UIColor(red: 0.29, green: 0.22, blue: 0.16, alpha: 0.12)
+            : UIColor(red: 0.29, green: 0.22, blue: 0.16, alpha: 0.16)
     })
 
     static let shadowContact = Color(UIColor { traits in
