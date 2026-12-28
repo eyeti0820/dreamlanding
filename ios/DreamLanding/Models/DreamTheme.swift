@@ -1,17 +1,17 @@
 import SwiftUI
 
 enum DreamTheme {
-    // 暖杏米白护眼底色 (Light) + 深墨暖灰护眼底色 (Dark)
+    // 微暖白护眼底色 (Light) + 深墨暖灰护眼底色 (Dark)
     static let paperBackground = Color(UIColor { traits in
         traits.userInterfaceStyle == .dark
             ? UIColor(red: 0.11, green: 0.105, blue: 0.10, alpha: 1.0) // #1C1B19
-            : UIColor(red: 0.965, green: 0.953, blue: 0.925, alpha: 1.0) // #F6F3EC
+            : UIColor(red: 0.980, green: 0.973, blue: 0.961, alpha: 1.0) // #FAF8F5 微暖白底(黄度b*3.7→1.7)
     })
 
     static let cardBackground = Color(UIColor { traits in
         traits.userInterfaceStyle == .dark
             ? UIColor(red: 0.16, green: 0.155, blue: 0.145, alpha: 1.0) // #292725
-            : UIColor(red: 0.992, green: 0.988, blue: 0.976, alpha: 1.0) // #FDFCF9
+            : UIColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0) // #FFFFFF 纯白卡
     })
 
     static let softSurface = Color(UIColor { traits in
@@ -128,7 +128,7 @@ enum DreamTheme {
     static let bentoBg = Color(UIColor { traits in
         traits.userInterfaceStyle == .dark
             ? UIColor(red: 0.16, green: 0.15, blue: 0.14, alpha: 0.94)
-            : UIColor(red: 0.984, green: 0.973, blue: 0.949, alpha: 0.96)
+            : UIColor(red: 0.988, green: 0.980, blue: 0.961, alpha: 0.96)
     })
 
     static let starGold = Color(red: 0.776, green: 0.620, blue: 0.455) // #C69E74
@@ -236,7 +236,7 @@ struct CrayonPaperFill: View {
             let softTone = Color(uiBase.adjustedBrightness(saturationFactor: 0.72, brightnessFactor: 1.03))
             let paperTone = colorScheme == .dark
                 ? Color(red: 0.16, green: 0.155, blue: 0.145)
-                : Color(red: 0.984, green: 0.976, blue: 0.957) // #FAF7F1 温润素描纸底
+                : Color(red: 0.988, green: 0.984, blue: 0.973) // #FCFBF8 纸纹同步调白(保留纸感)
 
             let sizeSeed = UInt64(max(1, Int(w * 23 + h * 53))) ^ (seedOffset &* 0x9E3779B97F4A7C15)
             var rng = SeededRNG(seed: sizeSeed)

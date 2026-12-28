@@ -7,7 +7,7 @@
 把家园「朋友圈/我们的故事」与「chat 聊天/见面」做进 DreamLanding iOS App(SwiftUI 原生),**对齐现有已上线功能、后端零改动**,与云端同一套库双向异步同步(微信/飞书式),消息提醒 App 直接收。
 
 ## Current Phase
-**S1–S8 全部 done**(S1 导航骨架+朋友圈、S2 故事书架+阅读器、S3 chat 聊天、S3P1 故事书 UI 精修、S3P2 定位 WiFi-SSID 加固、S4 见面+聊天背景只读渲染、S4.5 四模块轻量本地缓存、S5 同步+通知集成、S6 总审计+真机验收清单、S7 卡片视觉精修、S8 删 SSID 定位+手动地点三档);S8 已 commit,真机验收待主人按 `docs/CHECKLIST.md` A/B 段执行
+**S1–S9 全部 done**(S1 导航骨架+朋友圈、S2 故事书架+阅读器、S3 chat 聊天、S3P1 故事书 UI 精修、S3P2 定位 WiFi-SSID 加固、S4 见面+聊天背景只读渲染、S4.5 四模块轻量本地缓存、S5 同步+通知集成、S6 总审计+真机验收清单、S7 卡片视觉精修、S8 删 SSID 定位+手动地点三档、S9 视觉调色方案A+阅读排版放宽);S9 已 commit,真机复验待主人按 `docs/CHECKLIST.md` 阶段 G 执行
 
 ## 主人拍板定稿(2026-12-27)
 - A1 架构:**全原生 SwiftUI**
@@ -104,6 +104,13 @@
 - **手动地点模式**:`ManualPlaceMode` 三档(自动/在家/在单位)Settings Picker + HomeView「在家」chip;`dl_manual_place_mode` 持久化;手动档跳 GPS 拉取+围栏/显著位置事件静音(省电防漂移),上报 place=围栏语义(无缓存合成围栏中心坐标);对应围栏未启用回落 GPS 判定;旧 WiFi 登记数据启动清理;自动档与 HEAD 逐行等价(审计全文级对照)
 - **验证**:独立编译 BUILD SUCCEEDED(0 error,warning=既有 9 条基线);SSID grep 清零;审计 AUDIT PASS(0B/0M/3Minor);`docs/CHECKLIST.md` B 段改写为手动三档验收场景
 - **Status:** done (2026-12-28;DSH 执行完毕;亲自抽查+独立审计 PASS;未实弹 POST;已统一 commit;真机验收待主人按 CHECKLIST A1/B1-B3)
+
+### S9: 视觉调色(方案A 白卡浮微暖纸底)+故事阅读排版放宽 【done】
+- 任务书 `S9_TASK.md`(保持原位 `docs/tasks/S9_TASK.md`);起因=主人真机反馈主页面底色偏黄+故事正文页文字挤;梅菲斯特 Lab 量化(底黄 b*3.7/卡 1.5)出三方案主人拍板 A;2 文件 +12/-12(仅 light 分支,dark 字节级不动)
+- **调色**:`paperBackground` #F6F3EC→#FAF8F5(黄度 b* 3.7→1.7)、`cardBackground` #FDFCF9→#FFFFFF(底卡 ΔE=2.88 浮起层次)、`bentoBg`→(0.988,0.980,0.961,0.96)、`paperTone` #FAF7F1→#FCFBF8;`softSurface`/双影/马卡龙跳色/dark 全不动
+- **排版**:`lineSpacing` 三档 8/9/11→10/11/13、正文段距 +6→+10、左右边距 22→28、章头 top 14→24、分隔线 v20→24;字号档位不动
+- **验证**:clean build BUILD SUCCEEDED(0 error,warning=9 条基线);旧色值 grep 0 残留;审计 AUDIT PASS(0B/0M/2Minor:任务书 A4 旧值笔误 0.949 应为 0.957,已按 HEAD 实际值处理+注记);构建模板:xcodebuild 须 `OTHER_SWIFT_FLAGS='$(inherited) -disable-sandbox'`+独立 `-derivedDataPath`
+- **Status:** done (2026-12-28;DSH 执行完毕;亲自抽查+独立审计 PASS;已统一 commit;真机复验待主人按 CHECKLIST 阶段 G)
 
 ## DSH 执行规范(来自 dsh_xcode_sop)
 - 插件:~/.dsh/profiles/{web,headless}/node_modules/@zseven-w/dsh-xcode/(已 patch 两处,⚠npm reinstall 会抹 patch)

@@ -532,3 +532,16 @@
 - **文件清单**:修改 `.gitignore`(+`_dsh_work/`)、entitlements、DreamModels/DreamConfigStore/SignalCollector/HomeView/SettingsView;新增 `docs/tasks/S8_TASK.md`、`S8_DONE.md`;改写 `docs/CHECKLIST.md`(A1 风险注记化+B 段全部改为手动三档验收场景+F2 表行);`progress.md`(本段)+`task_plan.md`(S8 段+Current Phase)
 - **清理**:DSH/审计 `/tmp` 产物+GA temp 审计文件+`_dsh_work/` 全清;统一 commit(见 git log S8 条目)
 - **遗留/待办**:主人真机验收按 `docs/CHECKLIST.md` A1(⌘R 应不再出现 wifi-info 报错)+B1/B2/B3(手动三档场景)
+
+
+## 2026-12-28 Session 13:S9 视觉调色(方案A 白卡浮微暖纸底)+故事阅读排版放宽 执行完成(DSH)
+- 执行人:DSH(headless);任务书:`docs/tasks/S9_TASK.md`(保持原位);梅菲斯特亲自抽查(diff 9 处数值全对/dark 零改动)+独立子 agent 全新 session 只读审计:**AUDIT PASS(0 Blocker / 0 Major / 2 Minor,均说明性不阻塞)**
+- 起因:主人 S8 真机验收全过后两条反馈——①主页面底色偏黄 ②故事正文页满屏文字显挤;梅菲斯特 Lab 色差量化(黄度 b*:底 3.7/卡 1.5,底卡 ΔE=3.76)出三方案,主人拍板 A
+- 产出(2 文件,+12/-12,仅 light 分支):
+  - `DreamTheme.swift`:`paperBackground` #F6F3EC→#FAF8F5(黄度 b* 3.7→1.7 微暖白);`cardBackground` #FDFCF9→#FFFFFF 纯白卡(底卡 ΔE=2.88 浮起层次);`bentoBg` (0.984,0.973,0.949,0.96)→(0.988,0.980,0.961,0.96);`CrayonPaperFill.paperTone` #FAF7F1→#FCFBF8(纸纹同步调白保留纸感);L4 注释「暖杏米白」→「微暖白」
+  - `StoryView.swift`:`lineSpacing` 三档 8/9/11→10/11/13;正文段距 lineSpacing+6→+10;左右边距 22→28;章头 top 14→24;分隔线 vertical 20→24;字号档位 16/18/21 不动
+- 验证:clean build(`OTHER_SWIFT_FLAGS='$(inherited) -disable-sandbox'` + `-derivedDataPath /tmp/dl_dd_s9`)BUILD SUCCEEDED(0 error,warning=9 条既有基线);旧色值 grep 源码 0 残留;dark 分支逐行字节级一致(DreamTheme 22/22、StoryView 6/6)
+- 审计 2 Minor(记录不改码):①`S9_TASK.md` A4 旧值笔误(0.949 应为 0.957,DSH 按 HEAD 实际值替换并如实披露) ②执行报告 grep 展示未列 L125 `pillDarkFg` 既有同元组(非本次改动,A3 以 alpha 0.96 区分)
+- **文件清单**:修改 `DreamTheme.swift`、`StoryView.swift`;新增 `docs/tasks/S9_TASK.md`、`S9_DONE.md`;`progress.md`(本段)+`task_plan.md`(S9 段+Current Phase)+`docs/CHECKLIST.md`(阶段 G 视觉复验+F2 表行)
+- **清理**:`_dsh_work/`(备份/构建日志/报告)+`/tmp/dl_dd_s9`+`/tmp/s9_*.log` 全清;统一 commit(见 git log S9 条目)
+- **遗留/待办**:主人真机复验按 `docs/CHECKLIST.md` 阶段 G(G1 底色白净+卡片浮起 / G2 dark 回归 / G3 阅读排版宽松);xcodebuild 模板参数(`-disable-sandbox` 非自身选项,须 `OTHER_SWIFT_FLAGS` 传递)已记入本段供后续任务书参考

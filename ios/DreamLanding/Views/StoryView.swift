@@ -1473,9 +1473,9 @@ private struct StoryReaderView: View {
 
     private var lineSpacing: CGFloat {
         switch fontStep {
-        case 0: return 8
-        case 2: return 11
-        default: return 9
+        case 0: return 10
+        case 2: return 13
+        default: return 11
         }
     }
 
@@ -1563,7 +1563,7 @@ private struct StoryReaderView: View {
                     Rectangle()
                         .fill(StoryPalette.readerDivider)
                         .frame(height: 1)
-                        .padding(.vertical, 20)
+                        .padding(.vertical, 24)
                     chapterBody(full)
                     Text("— 本章完 —")
                         .font(.system(size: 12, weight: .medium))
@@ -1571,8 +1571,8 @@ private struct StoryReaderView: View {
                         .frame(maxWidth: .infinity)
                         .padding(.top, 34)
                 }
-                .padding(.horizontal, 22)
-                .padding(.top, 14)
+                .padding(.horizontal, 28)
+                .padding(.top, 24)
                 .padding(.bottom, 44)
             }
             .id(full.id)
@@ -1636,7 +1636,7 @@ private struct StoryReaderView: View {
                 .frame(maxWidth: .infinity, alignment: .center)
                 .padding(.vertical, 40)
         } else {
-            VStack(alignment: .leading, spacing: lineSpacing + 6) {
+            VStack(alignment: .leading, spacing: lineSpacing + 10) {
                 ForEach(Array(paragraphs.enumerated()), id: \.offset) { _, paragraph in
                     Text("\u{3000}\u{3000}" + paragraph)
                         .font(.system(size: fontSize, weight: .regular))
