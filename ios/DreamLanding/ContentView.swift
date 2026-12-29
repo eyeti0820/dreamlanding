@@ -69,7 +69,7 @@ enum DreamTab: String, CaseIterable, Identifiable {
         }
     }
 
-    static let primaryTabs: [DreamTab] = [.home, .parcels, .settings]
+    static let primaryTabs: [DreamTab] = [.home, .settings]
     static let gaiaTabs: [DreamTab] = [.moments, .stories, .chat, .meet]
 }
 

@@ -1,4 +1,6 @@
 import SwiftUI
+import PhotosUI
+import ImageIO
 import AVFoundation
 
 // MARK: - 配色(仿微信 IM；深浅色动态)
@@ -522,6 +524,13 @@ private struct ChatDigestRow: View {
 
 // MARK: - 聊天室 ViewModel
 
+struct PendingImage: Identifiable {
+    let id: UUID
+    let seq: Int
+    let mediaPath: String
+    let thumbnail: UIImage?
+}
+
 @MainActor
 final class ChatRoomViewModel: ObservableObject {
     struct PrependAnchor: Equatable {
@@ -541,6 +550,8 @@ final class ChatRoomViewModel: ObservableObject {
     @Published private(set) var isLoadingEarlier = false
     @Published private(set) var hasMoreHistory = false
     @Published private(set) var isSending = false
+    @Published private(set) var pendingImages: [PendingImage] = []
+    @Published private(set) var isUploading = false
     @Published private(set) var toast: String?
     @Published private(set) var restoreDraft: String?
     @Published private(set) var prependAnchor: PrependAnchor?
@@ -847,59 +858,193 @@ final class ChatRoomViewModel: ObservableObject {
         }
     }
 
+    // MARK: 发图(上传 / 预览托盘 / 撤回)
+
+    /// 选图后：读取原图 → GIF 直传，其余降采样 JPEG → 上传 → 进托盘并立即 poll 取回服务端 image_in 行。
+    func handlePicked(item: PhotosPickerItem) async {
+        guard pendingImages.count < 3 else {
+            showToast("一次最多带3张图")
+            return
+        }
+        guard !isUploading else { return }
+        isUploading = true
+        defer { isUploading = false }
+
+        let original: Data?
+        do {
+            original = try await item.loadTransferable(type: Data.self)
+        } catch {
+            showToast("读取图片失败")
+            return
+        }
+        guard let original, !original.isEmpty else {
+            showToast("读取图片失败")
+            return
+        }
+
+        let isGIF = original.prefix(4) == Data("GIF8".utf8)
+        let uploadData: Data
+        let fileExtension: String
+        if isGIF {
+            uploadData = original
+            fileExtension = "gif"
+        } else {
+            guard let jpeg = Self.downscaledJPEG(original) else {
+                showToast("图片处理失败")
+                return
+            }
+            uploadData = jpeg
+            fileExtension = "jpg"
+        }
+
+        do {
+            let uploaded = try await ChatService.uploadImage(
+                charId: charId,
+                data: uploadData,
+                fileExtension: fileExtension
+            )
+            guard pendingImages.count < 3 else {
+                // 并发上传满载：撤回多出的孤儿图，保持上限 3
+                _ = try? await ChatService.deleteAttachment(charId: charId, seq: uploaded.seq)
+                showToast("一次最多带3张图")
+                return
+            }
+            let fullImage = UIImage(data: uploadData)
+            let thumbnail = fullImage?.preparingThumbnail(of: CGSize(width: 112, height: 112)) ?? fullImage
+            pendingImages.append(
+                PendingImage(
+                    id: UUID(),
+                    seq: uploaded.seq,
+                    mediaPath: uploaded.mediaPath,
+                    thumbnail: thumbnail
+                )
+            )
+            await pollOnce()
+        } catch {
+            showToast("上传失败：\(error.localizedDescription)")
+        }
+    }
+
+    /// 托盘移除：本地立即移除，后台 att_del 撤回未挂载图片；失败仅 toast。
+    func removePending(_ id: UUID) {
+        guard let index = pendingImages.firstIndex(where: { $0.id == id }) else { return }
+        let removed = pendingImages.remove(at: index)
+        let char = charId
+        Task { [weak self] in
+            do {
+                _ = try await ChatService.deleteAttachment(charId: char, seq: removed.seq)
+            } catch {
+                self?.showToast("撤回图片失败：\(error.localizedDescription)")
+            }
+        }
+    }
+
+    /// 离开聊天室且托盘仍有未发送图片时，逐个 att_del 撤回孤儿图。
+    func withdrawOrphanImages() {
+        let seqs = pendingImages.map(\.seq)
+        guard !seqs.isEmpty else { return }
+        pendingImages.removeAll()
+        Self.deleteOrphanImages(charId: charId, seqs: seqs)
+    }
+
+    private nonisolated static func deleteOrphanImages(charId: String, seqs: [Int]) {
+        guard !seqs.isEmpty else { return }
+        Task {
+            for seq in seqs {
+                _ = try? await ChatService.deleteAttachment(charId: charId, seq: seq)
+            }
+        }
+    }
+
+    isolated deinit {
+        let char = digest.charId
+        let seqs = pendingImages.map(\.seq)
+        Self.deleteOrphanImages(charId: char, seqs: seqs)
+    }
+
+    private static func downscaledJPEG(_ data: Data, maxPixel: CGFloat = 1920, quality: CGFloat = 0.85) -> Data? {
+        let src = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary)
+        guard let src, let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixel
+        ] as CFDictionary) else { return nil }
+        let out = UIImage(cgImage: cg).jpegData(compressionQuality: quality)
+        if let out, out.count > 8 * 1024 * 1024 { return UIImage(cgImage: cg).jpegData(compressionQuality: 0.6) }
+        return out
+    }
+
     // MARK: 发送(乐观 UI)
 
     func send(text raw: String) {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, !isSending else { return }
+        let imageSeqs = pendingImages.map(\.seq)
+        guard !text.isEmpty || !imageSeqs.isEmpty, !isSending else { return }
         isSending = true
 
-        let optimisticSeq = optimisticCounter
-        optimisticCounter -= 1
-        let optimistic = ChatMessage(
-            seq: optimisticSeq,
-            charId: charId,
-            role: "user",
-            kind: "text",
-            content: text,
-            ts: Date().timeIntervalSince1970
-        )
-        messages.append(optimistic)
+        var optimisticSeq: Int?
+        if !text.isEmpty {
+            let seq = optimisticCounter
+            optimisticCounter -= 1
+            optimisticSeq = seq
+            let optimistic = ChatMessage(
+                seq: seq,
+                charId: charId,
+                role: "user",
+                kind: "text",
+                content: text,
+                ts: Date().timeIntervalSince1970
+            )
+            messages.append(optimistic)
+        }
 
         Task { [weak self] in
-            await self?.performSend(text: text, optimisticSeq: optimisticSeq)
+            await self?.performSend(text: text, imageSeqs: imageSeqs, optimisticSeq: optimisticSeq)
         }
     }
 
-    private func performSend(text: String, optimisticSeq: Int) async {
+    private func performSend(text: String, imageSeqs: [Int], optimisticSeq: Int?) async {
         defer { isSending = false }
+        guard !text.isEmpty || !imageSeqs.isEmpty else { return }
         await ensureModeReconciledForWrite()
         do {
-            let response = try await ChatService.sendMessage(charId: charId, text: text)
+            let response = try await ChatService.sendMessage(charId: charId, text: text, imageSeqs: imageSeqs)
             if response.isNew == true {
                 // `/new` 服务端只落系统提示行(无 user 行)：撤掉本地乐观气泡，立即 poll 取真行
-                messages.removeAll { $0.seq == optimisticSeq }
+                if let optimisticSeq {
+                    messages.removeAll { $0.seq == optimisticSeq }
+                }
+                pendingImages.removeAll()
                 await pollOnce()
                 return
             }
 
             let realSeq = response.seq
             guard realSeq > 0 else {
-                messages.removeAll { $0.seq == optimisticSeq }
+                if let optimisticSeq {
+                    messages.removeAll { $0.seq == optimisticSeq }
+                }
                 restoreDraft = text
                 showToast("发送失败：服务端未返回消息编号")
                 return
             }
+            pendingImages.removeAll()
+            for seq in imageSeqs {
+                renderedSeqs.insert(seq)
+                sinceSeq = max(sinceSeq, seq)
+            }
             freshSeqsThisSession.insert(realSeq)
 
-            if renderedSeqs.contains(realSeq) {
-                // 并发 poll 已先带回该行(服务端权威行已在列表)
-                messages.removeAll { $0.seq == optimisticSeq }
-            } else if let index = messages.firstIndex(where: { $0.seq == optimisticSeq }) {
-                let serverTs = response.ts ?? Date().timeIntervalSince1970
-                messages[index] = messages[index].rebinding(seq: realSeq, ts: serverTs)
-                renderedSeqs.insert(realSeq)
-                sortMessages()
+            if let optimisticSeq {
+                if renderedSeqs.contains(realSeq) {
+                    // 并发 poll 已先带回该行(服务端权威行已在列表)
+                    messages.removeAll { $0.seq == optimisticSeq }
+                } else if let index = messages.firstIndex(where: { $0.seq == optimisticSeq }) {
+                    let serverTs = response.ts ?? Date().timeIntervalSince1970
+                    messages[index] = messages[index].rebinding(seq: realSeq, ts: serverTs)
+                    renderedSeqs.insert(realSeq)
+                    sortMessages()
+                }
             }
 
             sinceSeq = max(sinceSeq, realSeq)
@@ -908,7 +1053,10 @@ final class ChatRoomViewModel: ObservableObject {
             CacheStore.saveChatMessages(messages, charId: charId)
             await pollOnce()
         } catch {
-            messages.removeAll { $0.seq == optimisticSeq }
+            if let optimisticSeq {
+                messages.removeAll { $0.seq == optimisticSeq }
+            }
+            // 失败时保留 pendingImages，用户可重试
             restoreDraft = text
             showToast("发送失败：\(error.localizedDescription)")
         }
@@ -997,6 +1145,7 @@ struct ChatRoomView: View {
     @ObservedObject private var bgStore = ChatBackgroundStore.shared
     @Environment(\.dismiss) private var dismiss
     @State private var inputText = ""
+    @State private var pickedItem: PhotosPickerItem?
     @State private var lightbox: ChatLightboxItem?
     @State private var runToken = 0
     @State private var didScrollDownFromTop = false
@@ -1021,6 +1170,7 @@ struct ChatRoomView: View {
             VStack(spacing: 0) {
                 header
                 messageArea
+                pendingTray
                 inputBar
             }
         }
@@ -1417,11 +1567,94 @@ struct ChatRoomView: View {
     }
 
     private var sendDisabled: Bool {
-        trimmedInput.isEmpty || vm.isSending
+        (trimmedInput.isEmpty && vm.pendingImages.isEmpty) || vm.isSending || vm.isUploading
+    }
+
+    @ViewBuilder
+    private var pendingTray: some View {
+        if !vm.pendingImages.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    ForEach(vm.pendingImages) { pending in
+                        ZStack(alignment: .topTrailing) {
+                            Group {
+                                if let thumbnail = pending.thumbnail {
+                                    Image(uiImage: thumbnail)
+                                        .resizable()
+                                        .scaledToFill()
+                                } else {
+                                    ZStack {
+                                        ChatPalette.imagePlaceholder
+                                        Image(systemName: "photo")
+                                            .font(.system(size: 18))
+                                            .foregroundStyle(ChatPalette.secondaryText)
+                                    }
+                                }
+                            }
+                            .frame(width: 56, height: 56)
+                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+
+                            Button {
+                                vm.removePending(pending.id)
+                            } label: {
+                                ZStack {
+                                    Circle()
+                                        .fill(Color.black.opacity(0.55))
+                                        .frame(width: 18, height: 18)
+                                    Image(systemName: "xmark")
+                                        .font(.system(size: 9, weight: .bold))
+                                        .foregroundStyle(Color.white)
+                                }
+                            }
+                            .buttonStyle(.plain)
+                            .offset(x: 5, y: -5)
+                            .accessibilityIdentifier("chat-pending-remove-\(pending.seq)")
+                            .accessibilityLabel("移除图片")
+                        }
+                        .padding(.top, 5)
+                        .padding(.trailing, 5)
+                    }
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 5)
+            }
+            .background(ChatPalette.barBackground)
+            .overlay(alignment: .bottom) {
+                Rectangle()
+                    .fill(ChatPalette.divider)
+                    .frame(height: 0.5)
+            }
+            .accessibilityIdentifier("chat-pending-tray")
+        }
     }
 
     private var inputBar: some View {
-        HStack(alignment: .bottom, spacing: 8) {
+        let uploading = vm.isUploading
+        return HStack(alignment: .bottom, spacing: 8) {
+            PhotosPicker(selection: $pickedItem, matching: .images) {
+                if uploading {
+                    ProgressView()
+                        .controlSize(.small)
+                        .frame(width: 28, height: 28)
+                } else {
+                    Image(systemName: "photo")
+                        .font(.system(size: 20))
+                        .foregroundStyle(ChatPalette.secondaryText)
+                        .frame(width: 28, height: 28)
+                }
+            }
+            .buttonStyle(.plain)
+            .disabled(uploading)
+            .onChange(of: pickedItem) { _, newItem in
+                guard let newItem else { return }
+                Task { @MainActor in
+                    await vm.handlePicked(item: newItem)
+                    pickedItem = nil
+                }
+            }
+            .accessibilityIdentifier("chat-photo")
+            .accessibilityLabel("发送图片")
+
             TextField("发消息…", text: $inputText, axis: .vertical)
                 .font(.system(size: 15.5))
                 .foregroundStyle(ChatPalette.primaryText)
@@ -1466,9 +1699,9 @@ struct ChatRoomView: View {
 
     private func sendCurrentInput() {
         let text = trimmedInput
-        guard !text.isEmpty, !vm.isSending else { return }
+        guard (!text.isEmpty || !vm.pendingImages.isEmpty), !vm.isSending, !vm.isUploading else { return }
         inputText = ""
-        // 乐观 UI：ViewModel 同步追加本地用户消息，再异步 POST /api/msg
+        // 乐观 UI：文本非空时 ViewModel 同步追加本地用户消息，再异步 POST /api/msg（图片走 image_seqs）
         vm.send(text: text)
     }
 }

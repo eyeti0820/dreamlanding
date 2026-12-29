@@ -582,3 +582,18 @@
 - **文件清单**:修改 `SignalCollector.swift`、`HomeView.swift`、`MomentsView.swift`、`SettingsView.swift`(`DreamTheme.swift` 为 S12 遗留);新增 `docs/tasks/S13_TASK.md`、`S13_DONE.md`、`S13_AUDIT.md`、`S13_AUDIT_DONE.md`
 - **清理**:`_dsh_work/`(备份/日志)+`/tmp/dl_dd_s13*`+`/tmp/s13_verify` 全清;模拟器/DeviceHub 关闭;统一 commit(见 git log S13 条目)
 - **遗留/待办**:WARN W1 小屏/大字体主页头部固定宽 369pt 仅余 ~1pt 标题会折行(下切片加 lineLimit/自适应);WARN W2 无 GPS 缓存切回自动标签滞留旧手动值(既有 no_data 边界非回归);meBadge 真机 `DL_DEBUG_BADGE=1` 冷启验证;定位围栏语义真机验证(模拟器无真实服务端地址)
+
+
+## 2026-12-29 Session 18:S14 生理期统一口径 + 侧边栏移除取件码 + 聊天发图链路 执行完成(DSH)+独立审计 PASS
+- 执行人:DSH(headless);任务书 `docs/tasks/S14_TASK.md`(附录A逐字内嵌上游 fcc8c52 参考源码);完成报告 `docs/tasks/S14_DONE.md`;独立审计 `docs/tasks/S14_AUDIT.md`:**PASS(7/7 PASS,0 FAIL,5 条非阻断观察)**
+- 起因:主人三需求——①生理期状态口径对齐上游 fcc8c52 统一计算 ②侧边抽屉移除「取件码」菜单项(页面保留) ③聊天支持用户发图(对齐 web 端 pending 托盘协议)
+- 产出(4 文件,+433/-46):
+  - `server/adapter.py`(+99):逐字移植上游 `compute_cycle_status`+`_parse_iso_day`(校验 `VERBATIM_MATCH=True`),`build_clean_summary` 接统一口径(`summary_text` 行+JSON `cycle_status` 键);`py_compile`+4 组函数冒烟+假 storage 三态冒烟全过
+  - `ContentView.swift`(+1/−1):L72 `primaryTabs` 单行去 `.parcels`;enum/深链/AppRouter/HomeView 回调全保留(grep 证据在 DONE §3.3)
+  - `ChatService.swift`(+85):`uploadImage`(multipart `file`+`char_id`,GIF 直传/其余 ImageIO 降采样,上限 3 张,非 2xx 读 `error`/`detail` 抛出)+`deleteAttachment`(`att_del`)
+  - `ChatView.swift`(+293):VM `PendingImage` 托盘+发送带 `imageSeqs`+成功记 `renderedSeqs`+失败保留托盘+`isolated deinit` 值捕获孤儿撤回(无 self 悬垂);View `PhotosPicker`+上传中 ProgressView+560×56 缩略图 X 撤回
+- 验证:`py_compile`+4 组冒烟输出原文入报告(off+历史=上游原行为 `phase=""`/`label="最近 …"`,无历史全空不崩);clean build(`/tmp/dl_dd_s14`)**BUILD SUCCEEDED** 0 error,warning=9 条全既有基线(首轮 `deinit` 访问 `@MainActor` 报错+1 新 warning,以 isolated deinit+局部 let 修复后重跑干净);模拟器 boot/安装/launch/OCR 主页可达,`dreamlanding://chat` 深链弹窗因 serve-sim 缺 node PATH 无法点按(如实记录,任务书允许)
+- 排障遗产:①`isolated deinit`+值捕获绕过 nonisolated deinit 访问 `@MainActor` 属性的限制 ②serve-sim 工具环境无 `~/.nvm` node PATH(ios_sim 交互类工具受限,simctl 静态部分可用)
+- **文件清单**:修改 `server/adapter.py`、`ios/DreamLanding/ContentView.swift`、`ios/DreamLanding/Services/ChatService.swift`、`ios/DreamLanding/Views/ChatView.swift`;新增 `docs/tasks/S14_TASK.md`、`S14_DONE.md`、`S14_AUDIT.md`;`progress.md`(本段)+`task_plan.md`(Current Phase)
+- **清理**:`/tmp/dl_dd_s14`+`/tmp/dl_s14_*.log`+`/tmp/cycle_func.txt`+`/tmp/dl_pycache`+`/tmp/dl_s14_backup` 全清;模拟器关闭;统一 commit(见 git log S14 条目)
+- **遗留/待办**:①8795 服务为无 reload 常驻 python,`adapter.py` 新口径**需下次服务重启才生效**(生效时机主人自定) ②真机发图全链路验收(选图→降采样/GIF 直传→托盘→仅图/图文同发→轮询渲染 image_in/助手回复→超 3 张 toast→移除 att_del→失败保留) ③deinit 孤儿撤回的 pop 时机未实测(数据不丢,服务端留 image_in 行) ④上传后立即 poll 失败的极低概率竞态(重进历史才显示)

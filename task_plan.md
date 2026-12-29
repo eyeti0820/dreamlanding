@@ -7,7 +7,7 @@
 把家园「朋友圈/我们的故事」与「chat 聊天/见面」做进 DreamLanding iOS App(SwiftUI 原生),**对齐现有已上线功能、后端零改动**,与云端同一套库双向异步同步(微信/飞书式),消息提醒 App 直接收。
 
 ## Current Phase
-**S1–S13 全部 done**(S1 导航骨架+朋友圈、S2 故事书架+阅读器、S3 chat 聊天、S3P1 故事书 UI 精修、S3P2 定位 WiFi-SSID 加固、S4 见面+聊天背景只读渲染、S4.5 四模块轻量本地缓存、S5 同步+通知集成、S6 总审计+真机验收清单、S7 卡片视觉精修、S8 删 SSID 定位+手动地点三档、S9 视觉调色方案A+阅读排版放宽、S10 主页纯白+其他页米白、S11 阴影加深、S12 纸边 rim+meBadge 锚定、S13 手动档修复+单位 chip+诊断钩子);S13 已 commit(含 S12),独立审计 PASS with warnings(0 FATAL);真机验收待主人按 `docs/tasks/S13_AUDIT_DONE.md` §3 指引执行
+**S1–S14 全部 done**(S1 导航骨架+朋友圈、S2 故事书架+阅读器、S3 chat 聊天、S3P1 故事书 UI 精修、S3P2 定位 WiFi-SSID 加固、S4 见面+聊天背景只读渲染、S4.5 四模块轻量本地缓存、S5 同步+通知集成、S6 总审计+真机验收清单、S7 卡片视觉精修、S8 删 SSID 定位+手动地点三档、S9 视觉调色方案A+阅读排版放宽、S10 主页纯白+其他页米白、S11 阴影加深、S12 纸边 rim+meBadge 锚定、S13 手动档修复+单位 chip+诊断钩子、S14 生理期统一口径+侧边栏去取件码+聊天发图);S14 已 commit,独立审计 PASS(7/7,0 FAIL);⚠ server/adapter.py 新生理期口径需 8795 下次重启才生效;真机发图全链路待主人验收(见 docs/tasks/S14_DONE.md §4)
 
 ## 主人拍板定稿(2026-12-27)
 - A1 架构:**全原生 SwiftUI**

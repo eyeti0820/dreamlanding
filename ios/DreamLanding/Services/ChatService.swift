@@ -309,8 +309,34 @@ struct ChatRetryResponse: Decodable {
     }
 }
 
+/// POST /api/upload 响应：`{seq, media_path}`（已落一条 image_in 行）。
+struct ChatUploadResponse: Decodable {
+    let seq: Int
+    let mediaPath: String
+
+    enum CodingKeys: String, CodingKey {
+        case seq
+        case mediaPath = "media_path"
+    }
+}
+
 private struct ChatErrorBody: Decodable {
     let error: String?
+    let detail: String?
+}
+
+private struct ChatAttDelBody: Encodable {
+    let charId: String
+    let seq: Int
+
+    enum CodingKeys: String, CodingKey {
+        case charId = "char_id"
+        case seq
+    }
+}
+
+private struct ChatAttDelResponse: Decodable {
+    let deleted: Bool
 }
 
 private struct ChatSendBody: Encodable {
@@ -481,6 +507,54 @@ enum ChatService {
         return try decode(ChatSendResponse.self, from: data)
     }
 
+    /// POST /chat/api/upload multipart(file+char_id) → `{seq, media_path}`。
+    /// 上传即落一条 user/image_in 行，随后 poll 可取回渲染；失败由上层 toast 并保留待发状态。
+    static func uploadImage(charId: String, data: Data, fileExtension: String) async throws -> ChatUploadResponse {
+        let ext = fileExtension.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let safeExt = ext.isEmpty ? "jpg" : ext
+        let mime: String
+        switch safeExt {
+        case "jpg", "jpeg": mime = "image/jpeg"
+        case "png": mime = "image/png"
+        case "gif": mime = "image/gif"
+        case "webp": mime = "image/webp"
+        case "heic": mime = "image/heic"
+        default: mime = "application/octet-stream"
+        }
+        let boundary = "----DLBoundary\(UUID().uuidString.replacingOccurrences(of: "-", with: ""))"
+        let uuid8 = String(UUID().uuidString.prefix(8)).lowercased()
+        let filename = "img_\(uuid8).\(safeExt)"
+
+        var body = Data()
+        func append(_ text: String) {
+            if let chunk = text.data(using: .utf8) { body.append(chunk) }
+        }
+        append("--\(boundary)\r\n")
+        append("Content-Disposition: form-data; name=\"char_id\"\r\n\r\n")
+        append("\(charId)\r\n")
+        append("--\(boundary)\r\n")
+        append("Content-Disposition: form-data; name=\"file\"; filename=\"\(filename)\"\r\n")
+        append("Content-Type: \(mime)\r\n\r\n")
+        body.append(data)
+        append("\r\n--\(boundary)--\r\n")
+
+        let response = try await perform(
+            path: "/upload",
+            method: "POST",
+            body: body,
+            contentType: "multipart/form-data; boundary=\(boundary)"
+        )
+        return try decode(ChatUploadResponse.self, from: response)
+    }
+
+    /// POST /chat/api/att_del body `{char_id, seq}` → `{deleted}`：撤回未发送的已上传图。
+    static func deleteAttachment(charId: String, seq: Int) async throws -> Bool {
+        let body = ChatAttDelBody(charId: charId, seq: seq)
+        let payload = try JSONEncoder().encode(body)
+        let data = try await perform(path: "/att_del", method: "POST", body: payload)
+        return try decode(ChatAttDelResponse.self, from: data).deleted
+    }
+
     /// POST /chat/api/retry body `{char_id, seq}` → 202 `{ok, job_id}`；失败消息红 ⚠️ 点击后调用。
     /// ⚠ 写端点：S3 纪律禁止实弹探测，仅由用户在真机触发送出。
     static func retry(charId: String, seq: Int) async throws -> ChatRetryResponse {
@@ -508,7 +582,8 @@ enum ChatService {
         path: String,
         method: String = "GET",
         query: [URLQueryItem] = [],
-        body: Data? = nil
+        body: Data? = nil,
+        contentType: String? = nil
     ) async throws -> Data {
         guard var components = URLComponents(string: apiPrefix + path) else {
             throw ChatServiceError.badURL
@@ -528,7 +603,7 @@ enum ChatService {
         // 探针确认 chat 无鉴权：不附加 Authorization / Bearer(与家园 7842 不同)。
         if let body {
             request.httpBody = body
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.setValue(contentType ?? "application/json", forHTTPHeaderField: "Content-Type")
         }
 
         let (data, response) = try await URLSession.shared.data(for: request)
@@ -539,9 +614,9 @@ enum ChatService {
     }
 
     private static func errorMessage(from data: Data) -> String {
-        if let body = try? JSONDecoder().decode(ChatErrorBody.self, from: data),
-           let error = body.error, !error.isEmpty {
-            return error
+        if let body = try? JSONDecoder().decode(ChatErrorBody.self, from: data) {
+            if let error = body.error, !error.isEmpty { return error }
+            if let detail = body.detail, !detail.isEmpty { return detail }
         }
         return String(data: data.prefix(300), encoding: .utf8) ?? ""
     }
