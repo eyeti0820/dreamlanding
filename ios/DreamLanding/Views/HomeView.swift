@@ -1,6 +1,12 @@
 import SwiftUI
 
 struct HomeView: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var controlBorder: Color {
+        colorScheme == .dark ? DreamTheme.inkBorder : DreamTheme.inkBorder.opacity(0.38)
+    }
+
     @ObservedObject var config = DreamConfigStore.shared
     @ObservedObject var collector = SignalCollector.shared
     /// 由 ContentView 注入：点首页卡片时切到对应标签页
@@ -155,7 +161,7 @@ struct HomeView: View {
             )
             .overlay(
                 Capsule()
-                    .stroke(isHomePlaceFixed ? Color.clear : DreamTheme.inkBorder, lineWidth: 1)
+                    .stroke(isHomePlaceFixed ? Color.clear : controlBorder, lineWidth: 1)
             )
         }
         .buttonStyle(.plain)
@@ -185,7 +191,7 @@ struct HomeView: View {
             )
             .overlay(
                 Capsule()
-                    .stroke(isCompanyPlaceFixed ? Color.clear : DreamTheme.inkBorder, lineWidth: 1)
+                    .stroke(isCompanyPlaceFixed ? Color.clear : controlBorder, lineWidth: 1)
             )
         }
         .buttonStyle(.plain)
@@ -222,9 +228,9 @@ struct HomeView: View {
                     }
                 }
                 .frame(width: 40, height: 40)
-                .background(DreamTheme.creamSurface)
+                .background(colorScheme == .dark ? DreamTheme.creamSurface : Color(white: 0.965))
                 .clipShape(Circle())
-                .overlay(Circle().stroke(DreamTheme.inkBorder, lineWidth: 1))
+                .overlay(Circle().stroke(controlBorder, lineWidth: 1))
             }
             .disabled(isLoading)
         }
@@ -241,7 +247,7 @@ struct HomeView: View {
             Spacer()
         }
         .padding(14)
-        .bentoCard(color: DreamTheme.bentoButter, cornerRadius: 18, rim: true)
+        .homeCard(color: DreamTheme.bentoButter, cornerRadius: 18)
     }
 
     private var heroBentoCard: some View {
@@ -411,7 +417,7 @@ struct HomeView: View {
         .padding(.top, 14)
         .padding(.bottom, 16)
         .contentShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-        .bentoCard(color: DreamTheme.bentoBlue, cornerRadius: 26, rim: true)
+        .homeCard(color: DreamTheme.bentoBlue, cornerRadius: 26)
     }
 
     private func heroDigestRow(icon: String, label: String, value: String) -> some View {
@@ -428,6 +434,23 @@ struct HomeView: View {
                 .foregroundStyle(DreamTheme.bentoInkText.opacity(0.92))
                 .lineLimit(1)
             Spacer(minLength: 0)
+        }
+    }
+
+    @ViewBuilder
+    private func homeIcon(systemName: String, size: CGFloat) -> some View {
+        if colorScheme == .dark {
+            SketchIconBadge(systemName: systemName, size: size)
+        } else {
+            Image(systemName: systemName)
+                .font(.system(size: size * 0.44, weight: .medium))
+                .foregroundStyle(DreamTheme.inkPrimary)
+                .frame(width: size, height: size)
+                .background {
+                    Circle().fill(.white.opacity(0.61))
+                        .overlay(Circle().strokeBorder(.white.opacity(0.86), lineWidth: 0.9))
+                        .shadow(color: Color.indigo.opacity(0.065), radius: 1.5, y: 1)
+                }
         }
     }
 
@@ -451,7 +474,7 @@ struct HomeView: View {
             } label: {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
-                        SketchIconBadge(systemName: weatherIcon, size: 34)
+                        homeIcon(systemName: weatherIcon, size: 34)
                         Spacer()
                         Text("天气")
                             .font(.caption2.weight(.bold))
@@ -476,7 +499,7 @@ struct HomeView: View {
                 .padding(14)
                 .frame(maxWidth: .infinity, minHeight: 118, alignment: .leading)
                 .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                .bentoCard(color: DreamTheme.bentoLilac, cornerRadius: 24, rim: true)
+                .homeCard(color: DreamTheme.bentoLilac, cornerRadius: 24)
             }
             .buttonStyle(.plain)
 
@@ -486,7 +509,7 @@ struct HomeView: View {
             } label: {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
-                        SketchIconBadge(systemName: "shippingbox", size: 34)
+                        homeIcon(systemName: "shippingbox", size: 34)
                         Spacer()
                         Text(pendingCount > 0 ? "\(pendingCount) 待取" : "已清空")
                             .font(.caption2.weight(.bold))
@@ -511,7 +534,7 @@ struct HomeView: View {
                 .padding(14)
                 .frame(maxWidth: .infinity, minHeight: 118, alignment: .leading)
                 .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                .bentoCard(color: DreamTheme.bentoOrange, cornerRadius: 24, rim: true)
+                .homeCard(color: DreamTheme.bentoOrange, cornerRadius: 24)
             }
             .buttonStyle(.plain)
         }
@@ -523,7 +546,7 @@ struct HomeView: View {
             NavigationLink(value: HomeRoute.todos) {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
-                        SketchIconBadge(systemName: "checklist", size: 34)
+                        homeIcon(systemName: "checklist", size: 34)
                         Spacer()
                         Text(pendingTodosText)
                             .font(.caption2.weight(.bold))
@@ -544,7 +567,7 @@ struct HomeView: View {
                 .padding(14)
                 .frame(maxWidth: .infinity, minHeight: 118, alignment: .leading)
                 .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                .bentoCard(color: DreamTheme.bentoSeaSalt, cornerRadius: 24, rim: true)
+                .homeCard(color: DreamTheme.bentoSeaSalt, cornerRadius: 24)
             }
             .buttonStyle(.plain)
 
@@ -552,7 +575,7 @@ struct HomeView: View {
             NavigationLink(value: HomeRoute.periods) {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
-                        SketchIconBadge(systemName: "calendar", size: 34)
+                        homeIcon(systemName: "calendar", size: 34)
                         Spacer()
                         Text(periodBadgeText)
                             .font(.caption2.weight(.bold))
@@ -573,7 +596,7 @@ struct HomeView: View {
                 .padding(14)
                 .frame(maxWidth: .infinity, minHeight: 118, alignment: .leading)
                 .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                .bentoCard(color: DreamTheme.bentoPink, cornerRadius: 24, rim: true)
+                .homeCard(color: DreamTheme.bentoPink, cornerRadius: 24)
             }
             .buttonStyle(.plain)
         }
@@ -619,7 +642,7 @@ struct HomeView: View {
         }()
         return NavigationLink(value: HomeRoute.shifts) {
             HStack(spacing: 12) {
-                SketchIconBadge(systemName: "calendar.badge.clock", size: 38)
+                homeIcon(systemName: "calendar.badge.clock", size: 38)
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 6) {
                         Text("医生排班")
@@ -652,7 +675,7 @@ struct HomeView: View {
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .bentoCard(color: DreamTheme.bentoLatte, cornerRadius: 22, rim: true)
+            .homeCard(color: DreamTheme.bentoLatte, cornerRadius: 22)
         }
         .buttonStyle(.plain)
     }
@@ -820,7 +843,7 @@ struct HomeView: View {
             }
         }
         .padding(14)
-        .bentoCard(color: DreamTheme.bentoMint, cornerRadius: 24, rim: true)
+        .homeCard(color: DreamTheme.bentoMint, cornerRadius: 24)
     }
 
     private func healthMetricTile(icon: String, label: String, value: String, unit: String) -> some View {
@@ -871,7 +894,7 @@ struct HomeView: View {
         } label: {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .center, spacing: 8) {
-                    SketchIconBadge(systemName: "house", size: 32)
+                    homeIcon(systemName: "house", size: 32)
                     Text(AppBranding.smartHomeTitle)
                         .font(.subheadline.weight(.bold))
                         .foregroundStyle(DreamTheme.bentoInkText)
@@ -954,7 +977,7 @@ struct HomeView: View {
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .bentoCard(color: DreamTheme.bentoButter, cornerRadius: 24, rim: true)
+            .homeCard(color: DreamTheme.bentoButter, cornerRadius: 24)
         }
         .buttonStyle(.plain)
         .opacity(activeSummary?.home?.ok == true ? 1.0 : 0.72)
@@ -1145,7 +1168,7 @@ struct HomeView: View {
             }
         }
         .padding(16)
-        .bentoCard(color: DreamTheme.noteCardGreen, cornerRadius: 22, rim: true)
+        .homeCard(color: DreamTheme.noteCardGreen, cornerRadius: 22)
     }
 
     private func refreshAll() async {

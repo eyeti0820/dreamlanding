@@ -359,6 +359,59 @@ struct CrayonPaperFill: View {
     }
 }
 
+/// 仅首页浅色模式使用：彩铅画在卡内，亮边和短投影表现玻璃厚度。
+private struct HomeCardModifier: ViewModifier {
+    let color: Color
+    let cornerRadius: CGFloat
+    @Environment(\.colorScheme) private var colorScheme
+
+    func body(content: Content) -> some View {
+        if colorScheme == .dark {
+            content.bentoCard(color: color, cornerRadius: cornerRadius, rim: true)
+        } else {
+            let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+            let edge = Color(UIColor(color).adjustedBrightness(saturationFactor: 1.55, brightnessFactor: 0.78))
+            content
+                .background {
+                    // 笔触间留出同色底，避免纸白与页面连成一片。
+                    ZStack {
+                        Color.white
+                        color.opacity(0.80)
+                        CrayonPaperFill(baseColor: color)
+                            .saturation(1.22)
+                            .opacity(0.70)
+                        LinearGradient(
+                            colors: [.white.opacity(0.36), .clear, color.opacity(0.22)],
+                            startPoint: .topLeading, endPoint: .bottomTrailing
+                        )
+                        shape.strokeBorder(edge.opacity(0.24), lineWidth: 3.5)
+                            .blur(radius: 3)
+                    }
+                }
+                .clipShape(shape)
+                .overlay {
+                    shape.strokeBorder(
+                        LinearGradient(colors: [edge.opacity(0.36), edge.opacity(0.56)],
+                                       startPoint: .top, endPoint: .bottom),
+                        lineWidth: 0.65
+                    )
+                    .allowsHitTesting(false)
+                    shape.inset(by: 0.75).strokeBorder(
+                        LinearGradient(
+                            colors: [.white.opacity(0.96), .white.opacity(0.48),
+                                     .white.opacity(0.08), .white.opacity(0.56)],
+                            startPoint: .topLeading, endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 1.25
+                    )
+                    .allowsHitTesting(false)
+                }
+                .shadow(color: Color(red: 0.10, green: 0.16, blue: 0.26).opacity(0.09), radius: 4, y: 3)
+                .shadow(color: edge.opacity(0.13), radius: 0.8, y: 1)
+        }
+    }
+}
+
 struct SketchCardModifier: ViewModifier {
     var cornerRadius: CGFloat = 22
     var fillColor: Color = DreamTheme.cardBackground
@@ -402,6 +455,10 @@ struct SketchCardModifier: ViewModifier {
 }
 
 extension View {
+    func homeCard(color: Color, cornerRadius: CGFloat = 24) -> some View {
+        modifier(HomeCardModifier(color: color, cornerRadius: cornerRadius))
+    }
+
     func sketchCard(cornerRadius: CGFloat = 22) -> some View {
         modifier(SketchCardModifier(cornerRadius: cornerRadius))
     }
