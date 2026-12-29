@@ -558,3 +558,27 @@
 - **文件清单**:修改 `DreamTheme.swift`、`HomeView.swift`;新增 `docs/tasks/S10_TASK.md`、`S10_DONE.md`;`progress.md`(本段)+`task_plan.md`(S10 段)+`docs/CHECKLIST.md`(阶段 G 改写为 S10 复验版)
 - **清理**:`_dsh_work/`(备份/构建日志/执行+审计报告)+`/tmp/dl_dd_s10`+`/tmp/dsh_s10*.log` 全清;统一 commit(见 git log S10 条目)
 - **遗留/待办**:主人真机复验按 `docs/CHECKLIST.md` 阶段 G(G1 主页纯白+其他页米白+chip 清晰 / G2 dark 回归零变化)
+
+
+## 2026-12-29 Session 15:S11 主页彩卡立体阴影加深(一行调参) 已提交
+- 执行人:梅菲斯特直接改(单行);`492e158`:`shadowAmbient` light α 0.12→0.16(+33%),1 文件 +3/−2;当时未写 progress 段,此处补记(细节以 commit message 为准)
+
+
+## 2026-12-29 Session 16:S12 主页彩卡同色系纸边 rim + 朋友圈 meBadge 锚定修复 执行完成(DSH)
+- 执行人:DSH(headless);任务书 `docs/tasks/S12_TASK.md`;完成报告 `docs/tasks/S12_DONE.md`;审计随 S13 一并复核(见 S13 段)
+- 起因:主人 S11 验收后反馈①彩卡去铅笔边后边界与底色区分不够②朋友圈封面右下「小墨」头像/署名回归丢失;拍板方案 A(纸边 rim 只上主页)+meBadge 按既定修法锚定
+- 产出(3 文件):`DreamTheme.swift` `SketchCardModifier` 新增 `paperRim`(默认 false)+`bentoCard` 签名尾加 `rim: Bool = false`(其他页默认零变化);`HomeView.swift` 10 处 `bentoCard` 加 `rim: true`;`MomentsView.swift` meBadge 移入 `.clipped()` 后 `.overlay(alignment:.bottomTrailing)`(不靠 maxHeight 撑尺寸,设计零改动)
+- 验证:clean build BUILD SUCCEEDED(0 error,9 warning 全既有);S13 审计独立复核 S12 全项✅(rim 10/10 恰好、无颜色/阴影误伤)
+- **文件清单**:修改 `DreamTheme.swift`、`HomeView.swift`、`MomentsView.swift`;新增 `docs/tasks/S12_TASK.md`、`S12_DONE.md`
+- **遗留/待办**:meBadge 在模拟器上仍不可见(主人已拍板「不显示就算了,影响不大」);S13 加诊断钩子留真机排查
+
+
+## 2026-12-29 Session 17:S13 定位手动档三处修复 + 主页「单位」chip + meBadge 诊断钩子 执行完成(DSH)+独立审计 PASS
+- 执行人:DSH(headless);任务书 `docs/tasks/S13_TASK.md`;完成报告 `docs/tasks/S13_DONE.md`(含 §6 梅菲斯特模拟器 UI 实测+§7 审计结论);独立审计 `docs/tasks/S13_AUDIT_DONE.md`:**PASS with warnings(0 FATAL/2 非阻断 WARN)**
+- 起因:主人 1229 上午验收 S12 后派单三小片:①手动档三 bug(无 category 围栏不识别/手动档上报坐标仍走 GPS/切档标签不即时)②主页「在家」旁加「单位」chip(两键独立,全关=自动)③`DL_DEBUG_BADGE=1` 诊断钩子(选修)
+- 产出(4 文件):`SignalCollector.swift` company 匹配链(category=="company"→名含公司→名含单位→首个非 home 启用围栏)+`manualPlaceFenceLocation()` 复用 `manualPlaceMatch`(无第二份逻辑)+3 处 `setManualPlaceMode` 调用点紧跟 `refreshPlaceLabel()`+手动档上报/反地理编码坐标优先围栏中心;`HomeView.swift` 新增 `companyQuickChip` 三态互斥;`MomentsView.swift` L502-514 诊断 overlay(红框+黄「测」,`allowsHitTesting(false)`);`SettingsView.swift` 切档即时刷新
+- 验证:梅菲斯特模拟器实测(cold-boot cfprefsd 后)三态矩阵全过(auto→未知/在家→家/单位→字节大厦/回 auto no_data 保留旧值)+盘上 plist 三键俱全+`dreamlanding://moments` 可达不崩;DSH 独立 clean build BUILD SUCCEEDED 0 新 warning
+- 排障遗产:**cfprefsd 缓存投毒**=terminate app 不重启 cfprefsd,UserDefaults 注入要冷启 sim 才生效(假信号根源);simctl launch FBS code=4 用 openurl 深链唤醒替代
+- **文件清单**:修改 `SignalCollector.swift`、`HomeView.swift`、`MomentsView.swift`、`SettingsView.swift`(`DreamTheme.swift` 为 S12 遗留);新增 `docs/tasks/S13_TASK.md`、`S13_DONE.md`、`S13_AUDIT.md`、`S13_AUDIT_DONE.md`
+- **清理**:`_dsh_work/`(备份/日志)+`/tmp/dl_dd_s13*`+`/tmp/s13_verify` 全清;模拟器/DeviceHub 关闭;统一 commit(见 git log S13 条目)
+- **遗留/待办**:WARN W1 小屏/大字体主页头部固定宽 369pt 仅余 ~1pt 标题会折行(下切片加 lineLimit/自适应);WARN W2 无 GPS 缓存切回自动标签滞留旧手动值(既有 no_data 边界非回归);meBadge 真机 `DL_DEBUG_BADGE=1` 冷启验证;定位围栏语义真机验证(模拟器无真实服务端地址)

@@ -253,6 +253,7 @@ struct SettingsView: View {
                             set: { mode in
                                 config.setManualPlaceMode(mode)
                                 collector.updateFencesMonitoring(config.fences)
+                                collector.refreshPlaceLabel()
                             }
                         )) {
                             ForEach(ManualPlaceMode.allCases) { mode in

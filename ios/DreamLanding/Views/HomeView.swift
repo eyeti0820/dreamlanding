@@ -129,11 +129,16 @@ struct HomeView: View {
         config.manualPlaceMode == .home
     }
 
+    private var isCompanyPlaceFixed: Bool {
+        config.manualPlaceMode == .company
+    }
+
     /// 顶部「在家」快捷开关：仅切换 .home ↔ .auto（当前 .company 时点按切到 .home）
     private var homeQuickChip: some View {
         Button {
             config.setManualPlaceMode(isHomePlaceFixed ? .auto : .home)
             collector.updateFencesMonitoring(config.fences)
+            collector.refreshPlaceLabel()
         } label: {
             HStack(spacing: 4) {
                 Image(systemName: isHomePlaceFixed ? "house.fill" : "house")
@@ -158,6 +163,36 @@ struct HomeView: View {
         .accessibilityValue(isHomePlaceFixed ? "已固定在家" : "自动识别")
     }
 
+    /// 顶部「单位」快捷开关：仅切换 .company ↔ .auto（当前 .home 时点按切到 .company）
+    private var companyQuickChip: some View {
+        Button {
+            config.setManualPlaceMode(isCompanyPlaceFixed ? .auto : .company)
+            collector.updateFencesMonitoring(config.fences)
+            collector.refreshPlaceLabel()
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: isCompanyPlaceFixed ? "building.2.fill" : "building.2")
+                    .font(.system(size: 11, weight: .semibold))
+                Text("单位")
+                    .font(.caption2.weight(.bold))
+            }
+            .foregroundStyle(isCompanyPlaceFixed ? DreamTheme.pillDarkFg : DreamTheme.inkSecondary)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 6)
+            .background(
+                Capsule()
+                    .fill(isCompanyPlaceFixed ? DreamTheme.pillDarkBg : DreamTheme.creamSurface)
+            )
+            .overlay(
+                Capsule()
+                    .stroke(isCompanyPlaceFixed ? Color.clear : DreamTheme.inkBorder, lineWidth: 1)
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("单位")
+        .accessibilityValue(isCompanyPlaceFixed ? "已固定在单位" : "自动识别")
+    }
+
     private var topHeader: some View {
         HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 2) {
@@ -170,6 +205,7 @@ struct HomeView: View {
             }
             Spacer()
             homeQuickChip
+            companyQuickChip
             Button {
                 Task { await refreshAll() }
             } label: {
@@ -205,7 +241,7 @@ struct HomeView: View {
             Spacer()
         }
         .padding(14)
-        .bentoCard(color: DreamTheme.bentoButter, cornerRadius: 18)
+        .bentoCard(color: DreamTheme.bentoButter, cornerRadius: 18, rim: true)
     }
 
     private var heroBentoCard: some View {
@@ -375,7 +411,7 @@ struct HomeView: View {
         .padding(.top, 14)
         .padding(.bottom, 16)
         .contentShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-        .bentoCard(color: DreamTheme.bentoBlue, cornerRadius: 26)
+        .bentoCard(color: DreamTheme.bentoBlue, cornerRadius: 26, rim: true)
     }
 
     private func heroDigestRow(icon: String, label: String, value: String) -> some View {
@@ -440,7 +476,7 @@ struct HomeView: View {
                 .padding(14)
                 .frame(maxWidth: .infinity, minHeight: 118, alignment: .leading)
                 .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                .bentoCard(color: DreamTheme.bentoLilac, cornerRadius: 24)
+                .bentoCard(color: DreamTheme.bentoLilac, cornerRadius: 24, rim: true)
             }
             .buttonStyle(.plain)
 
@@ -475,7 +511,7 @@ struct HomeView: View {
                 .padding(14)
                 .frame(maxWidth: .infinity, minHeight: 118, alignment: .leading)
                 .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                .bentoCard(color: DreamTheme.bentoOrange, cornerRadius: 24)
+                .bentoCard(color: DreamTheme.bentoOrange, cornerRadius: 24, rim: true)
             }
             .buttonStyle(.plain)
         }
@@ -508,7 +544,7 @@ struct HomeView: View {
                 .padding(14)
                 .frame(maxWidth: .infinity, minHeight: 118, alignment: .leading)
                 .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                .bentoCard(color: DreamTheme.bentoSeaSalt, cornerRadius: 24)
+                .bentoCard(color: DreamTheme.bentoSeaSalt, cornerRadius: 24, rim: true)
             }
             .buttonStyle(.plain)
 
@@ -537,7 +573,7 @@ struct HomeView: View {
                 .padding(14)
                 .frame(maxWidth: .infinity, minHeight: 118, alignment: .leading)
                 .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                .bentoCard(color: DreamTheme.bentoPink, cornerRadius: 24)
+                .bentoCard(color: DreamTheme.bentoPink, cornerRadius: 24, rim: true)
             }
             .buttonStyle(.plain)
         }
@@ -616,7 +652,7 @@ struct HomeView: View {
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .bentoCard(color: DreamTheme.bentoLatte, cornerRadius: 22)
+            .bentoCard(color: DreamTheme.bentoLatte, cornerRadius: 22, rim: true)
         }
         .buttonStyle(.plain)
     }
@@ -784,7 +820,7 @@ struct HomeView: View {
             }
         }
         .padding(14)
-        .bentoCard(color: DreamTheme.bentoMint, cornerRadius: 24)
+        .bentoCard(color: DreamTheme.bentoMint, cornerRadius: 24, rim: true)
     }
 
     private func healthMetricTile(icon: String, label: String, value: String, unit: String) -> some View {
@@ -918,7 +954,7 @@ struct HomeView: View {
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .bentoCard(color: DreamTheme.bentoButter, cornerRadius: 24)
+            .bentoCard(color: DreamTheme.bentoButter, cornerRadius: 24, rim: true)
         }
         .buttonStyle(.plain)
         .opacity(activeSummary?.home?.ok == true ? 1.0 : 0.72)
@@ -1109,7 +1145,7 @@ struct HomeView: View {
             }
         }
         .padding(16)
-        .bentoCard(color: DreamTheme.noteCardGreen, cornerRadius: 22)
+        .bentoCard(color: DreamTheme.noteCardGreen, cornerRadius: 22, rim: true)
     }
 
     private func refreshAll() async {

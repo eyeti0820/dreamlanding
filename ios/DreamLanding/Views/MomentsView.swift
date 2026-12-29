@@ -400,14 +400,14 @@ struct MomentsView: View {
 
             topBar
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-
-            meBadge
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                .padding(.trailing, 16)
-                .padding(.bottom, 12)
         }
         .frame(height: 300)
         .clipped()
+        .overlay(alignment: .bottomTrailing) {
+            meBadge
+                .padding(.trailing, 16)
+                .padding(.bottom, 12)
+        }
         .background(WeChatPalette.coverFallback.ignoresSafeArea(edges: .top))
     }
 
@@ -498,6 +498,19 @@ struct MomentsView: View {
                     .stroke(Color.white, lineWidth: 2)
             )
             .shadow(color: Color.black.opacity(0.28), radius: 5, x: 0, y: 2)
+        }
+        .overlay {
+            if ProcessInfo.processInfo.environment["DL_DEBUG_BADGE"] == "1" {
+                ZStack(alignment: .topTrailing) {
+                    Rectangle()
+                        .stroke(Color.red, lineWidth: 2)
+                    Text("测")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(Color.yellow)
+                        .padding(2)
+                }
+                .allowsHitTesting(false)
+            }
         }
     }
 

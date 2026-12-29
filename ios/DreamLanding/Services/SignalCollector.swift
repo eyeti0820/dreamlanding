@@ -262,8 +262,10 @@ final class SignalCollector: NSObject, ObservableObject {
 
         // 地点语义判定（手动地点模式优先，否则按 GPS 围栏自动判定）
         let placeInfo = resolvePlaceSemantic()
-        // 手动地点模式跳过 GPS 拉取：若尚无定位缓存，用对应围栏中心坐标合成位置数据
-        let reportLocation = lastLocation ?? locationManager.location ?? manualPlaceFenceLocation()
+        // 手动地点模式优先用对应围栏中心坐标合成位置数据；自动档维持原逻辑
+        let reportLocation: CLLocation? = DreamConfigStore.shared.isManualPlaceActive
+            ? (manualPlaceFenceLocation() ?? lastLocation ?? locationManager.location)
+            : (lastLocation ?? locationManager.location ?? manualPlaceFenceLocation())
         let healthSnap = await refreshHealthSnapshot()
         let steps = healthSnap.steps.map(Double.init)
         let hr = healthSnap.heartRateBpm.map(Double.init)
@@ -438,6 +440,11 @@ final class SignalCollector: NSObject, ObservableObject {
         return ("ok", "外出中", false)
     }
 
+    /// 手动地点模式切换后即时重算地点标签（同步纯计算，不触发 IO/上报）
+    func refreshPlaceLabel() {
+        _ = resolvePlaceSemantic()
+    }
+
     /// 启用围栏：家优先，再按半径升序（自动判定与手动匹配共用）
     private var enabledSortedFences: [FencePlace] {
         DreamConfigStore.shared.fences
@@ -460,8 +467,10 @@ final class SignalCollector: NSObject, ObservableObject {
         case .company:
             let fences = enabledSortedFences
             guard let fence = fences.first(where: { !$0.isHome && $0.category == "company" })
-                ?? fences.first(where: { !$0.isHome && $0.name.contains("公司") }) else { return nil }
-            return (Self.nonEmptyName(fence.name) ?? "公司", false, fence.latitude, fence.longitude)
+                ?? fences.first(where: { !$0.isHome && $0.name.contains("公司") })
+                ?? fences.first(where: { !$0.isHome && $0.name.contains("单位") })
+                ?? fences.first(where: { !$0.isHome }) else { return nil }
+            return (Self.nonEmptyName(fence.name) ?? "单位", false, fence.latitude, fence.longitude)
         }
     }
 
@@ -793,8 +802,14 @@ final class SignalCollector: NSObject, ObservableObject {
 
     // MARK: - 反向地理编码（城市/区/POI，带缓存，避免频繁请求）
     private func reverseGeocodeCurrent() async -> (city: String?, district: String?, poi: String?)? {
-        // 手动地点模式：无 GPS 缓存时用对应围栏中心坐标兜底
-        guard let loc = lastLocation ?? locationManager.location ?? manualPlaceFenceLocation() else { return nil }
+        // 手动地点模式优先用对应围栏中心坐标兜底；自动档维持原逻辑
+        let loc: CLLocation?
+        if DreamConfigStore.shared.isManualPlaceActive {
+            loc = manualPlaceFenceLocation() ?? lastLocation ?? locationManager.location
+        } else {
+            loc = lastLocation ?? locationManager.location ?? manualPlaceFenceLocation()
+        }
+        guard let loc else { return nil }
         if let c = cachedGeo,
            abs(c.lat - loc.coordinate.latitude) < 0.005,
            abs(c.lon - loc.coordinate.longitude) < 0.005,

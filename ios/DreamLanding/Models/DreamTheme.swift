@@ -363,6 +363,7 @@ struct SketchCardModifier: ViewModifier {
     var cornerRadius: CGFloat = 22
     var fillColor: Color = DreamTheme.cardBackground
     var hasPencilHatch: Bool = false
+    var paperRim: Bool = false
 
     func body(content: Content) -> some View {
         content
@@ -379,6 +380,22 @@ struct SketchCardModifier: ViewModifier {
                 }
             )
             .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .overlay {
+                if paperRim {
+                    ZStack {
+                        // 同色系纸边: 卡色自身加深 ~7%（黑色 7% 叠在卡色上 = cardColor×black 0.07）1pt 内沿
+                        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                            .strokeBorder(Color.black.opacity(0.07), lineWidth: 1)
+                        // 顶部 1pt 白 0.3 高光：上缘亮、向下渐隐
+                        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                            .strokeBorder(
+                                LinearGradient(colors: [Color.white.opacity(0.30), Color.white.opacity(0.0)],
+                                               startPoint: .top, endPoint: .bottom),
+                                lineWidth: 1
+                            )
+                    }
+                }
+            }
             .shadow(color: DreamTheme.shadowAmbient, radius: 18, x: 0, y: 10)
             .shadow(color: DreamTheme.shadowContact, radius: 3, x: 0, y: 1.5)
     }
@@ -390,8 +407,8 @@ extension View {
     }
 
     // border 参数保留仅为兼容既有调用签名;卡片已统一去描边,不再参与绘制
-    func bentoCard(color: Color, cornerRadius: CGFloat = 24, border: Color = DreamTheme.inkBorder) -> some View {
-        modifier(SketchCardModifier(cornerRadius: cornerRadius, fillColor: color, hasPencilHatch: true))
+    func bentoCard(color: Color, cornerRadius: CGFloat = 24, border: Color = DreamTheme.inkBorder, rim: Bool = false) -> some View {
+        modifier(SketchCardModifier(cornerRadius: cornerRadius, fillColor: color, hasPencilHatch: true, paperRim: rim))
     }
 }
 
