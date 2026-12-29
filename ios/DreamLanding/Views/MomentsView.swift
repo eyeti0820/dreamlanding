@@ -386,7 +386,8 @@ struct MomentsView: View {
     private var coverHeader: some View {
         ZStack {
             coverImage
-                .frame(maxWidth: .infinity)
+                // 防止宽图撑大封面，把头像和发布按钮挤出屏幕。
+                .frame(minWidth: 0, maxWidth: .infinity)
                 .frame(height: 300)
                 .clipped()
 
@@ -498,19 +499,6 @@ struct MomentsView: View {
                     .stroke(Color.white, lineWidth: 2)
             )
             .shadow(color: Color.black.opacity(0.28), radius: 5, x: 0, y: 2)
-        }
-        .overlay {
-            if ProcessInfo.processInfo.environment["DL_DEBUG_BADGE"] == "1" {
-                ZStack(alignment: .topTrailing) {
-                    Rectangle()
-                        .stroke(Color.red, lineWidth: 2)
-                    Text("测")
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(Color.yellow)
-                        .padding(2)
-                }
-                .allowsHitTesting(false)
-            }
         }
     }
 
