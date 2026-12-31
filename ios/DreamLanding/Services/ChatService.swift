@@ -66,20 +66,24 @@ struct ChatMessageMeta: Codable, Hashable {
     let mode: String?
     let hasModeEvt: Bool
     let src: String?
+    /// 群聊 assistant 行的发言角色 id(私聊无此字段 → nil；旧缓存 JSON 无 speaker 也解码为 nil)。
+    let speaker: String?
 
     enum CodingKeys: String, CodingKey {
-        case error, vision, dur, mode, src
+        case error, vision, dur, mode, speaker, src
         case modeEvt = "mode_evt"
     }
 
     init(error: String? = nil, vision: String? = nil, dur: Double? = nil,
-         mode: String? = nil, hasModeEvt: Bool = false, src: String? = nil) {
+         mode: String? = nil, hasModeEvt: Bool = false, src: String? = nil,
+         speaker: String? = nil) {
         self.error = error
         self.vision = vision
         self.dur = dur
         self.mode = mode
         self.hasModeEvt = hasModeEvt
         self.src = src
+        self.speaker = speaker
     }
 
     init(from decoder: Decoder) throws {
@@ -102,6 +106,7 @@ struct ChatMessageMeta: Codable, Hashable {
         dur = ChatDecode.double(box, .dur)
         mode = try? box.decode(String.self, forKey: .mode)
         src = try? box.decode(String.self, forKey: .src)
+        speaker = try? box.decode(String.self, forKey: .speaker)
         if box.contains(.modeEvt) {
             hasModeEvt = (try? box.decodeNil(forKey: .modeEvt)) != true
         } else {
@@ -118,6 +123,7 @@ struct ChatMessageMeta: Codable, Hashable {
         try box.encodeIfPresent(mode, forKey: .mode)
         if hasModeEvt { try box.encode(true, forKey: .modeEvt) }
         try box.encodeIfPresent(src, forKey: .src)
+        try box.encodeIfPresent(speaker, forKey: .speaker)
     }
 }
 
@@ -177,6 +183,8 @@ struct ChatMessage: Codable, Identifiable, Hashable {
     var isSystem: Bool { role == "system" || kind == "system" }
     var isImage: Bool { kind == "image_in" || kind == "image_out" }
     var isVoice: Bool { kind == "voice" }
+    /// 群聊行发言角色 id 透传(私聊 nil)。
+    var speakerId: String? { meta?.speaker }
 
     /// 对齐后端 _CHAT_WHERE：聊天屏不显示 meet 行 / mode_evt 横幅 / “—— 意识同步…” 行。
     var isVisibleInChat: Bool {
@@ -578,7 +586,7 @@ enum ChatService {
 
     // MARK: 网络底层(与 MomentsService 同构)
 
-    private static func perform(
+    static func perform(
         path: String,
         method: String = "GET",
         query: [URLQueryItem] = [],

@@ -49,6 +49,7 @@
 		D5E2A100000000000000000A /* MeetService.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5E2A1000000000000000009 /* MeetService.swift */; };
 		D5E2A100000000000000000C /* MeetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5E2A100000000000000000B /* MeetView.swift */; };
 		D5E2A100000000000000000E /* CacheStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5E2A100000000000000000D /* CacheStore.swift */; };
+		D5E2A1000000000000000010 /* GroupChatService.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5E2A100000000000000000F /* GroupChatService.swift */; };
 		D5F5A1000000000000000012 /* AppRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5F5A1000000000000000011 /* AppRouter.swift */; };
 		D5F5A1000000000000000022 /* SyncScheduler.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5F5A1000000000000000021 /* SyncScheduler.swift */; };
 		D5F5A1000000000000000032 /* NotificationCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5F5A1000000000000000031 /* NotificationCoordinator.swift */; };
@@ -122,6 +123,7 @@
 		D5E2A1000000000000000009 /* MeetService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MeetService.swift; path = DreamLanding/Services/MeetService.swift; sourceTree = "<group>"; };
 		D5E2A100000000000000000B /* MeetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MeetView.swift; path = DreamLanding/Views/MeetView.swift; sourceTree = "<group>"; };
 		D5E2A100000000000000000D /* CacheStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = CacheStore.swift; path = DreamLanding/Services/CacheStore.swift; sourceTree = "<group>"; };
+		D5E2A100000000000000000F /* GroupChatService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = GroupChatService.swift; path = DreamLanding/Services/GroupChatService.swift; sourceTree = "<group>"; };
 		D5F5A1000000000000000011 /* AppRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppRouter.swift; path = DreamLanding/Services/AppRouter.swift; sourceTree = "<group>"; };
 		D5F5A1000000000000000021 /* SyncScheduler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SyncScheduler.swift; path = DreamLanding/Services/SyncScheduler.swift; sourceTree = "<group>"; };
 		D5F5A1000000000000000031 /* NotificationCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NotificationCoordinator.swift; path = DreamLanding/Services/NotificationCoordinator.swift; sourceTree = "<group>"; };
@@ -236,6 +238,7 @@
 				D5E2A1000000000000000005 /* ChatService.swift */,
 				D5E2A1000000000000000009 /* MeetService.swift */,
 				D5E2A100000000000000000D /* CacheStore.swift */,
+				D5E2A100000000000000000F /* GroupChatService.swift */,
 				D5F5A1000000000000000011 /* AppRouter.swift */,
 				D5F5A1000000000000000021 /* SyncScheduler.swift */,
 				D5F5A1000000000000000031 /* NotificationCoordinator.swift */,
@@ -408,6 +411,7 @@
 				D5E2A100000000000000000A /* MeetService.swift in Sources */,
 				D5E2A100000000000000000C /* MeetView.swift in Sources */,
 				D5E2A100000000000000000E /* CacheStore.swift in Sources */,
+				D5E2A1000000000000000010 /* GroupChatService.swift in Sources */,
 				D5F5A1000000000000000012 /* AppRouter.swift in Sources */,
 				D5F5A1000000000000000022 /* SyncScheduler.swift in Sources */,
 				D5F5A1000000000000000032 /* NotificationCoordinator.swift in Sources */,
