@@ -121,6 +121,74 @@ struct GroupChatDigest: Equatable {
     let typingIds: [String]
 }
 
+// MARK: - 群未读/通知聚合口径(S17 纯逻辑，红点/通知/自测共用)
+
+enum GroupUnreadDecision: Equatable {
+    case skip
+    case clear
+    /// 正在群房间(suppressed)：不弹通知，但把 notified 基线推进到当前水位
+    case updateBaseline(seq: Int, count: Int)
+    case notify(count: Int)
+}
+
+enum GroupUnreadPolicy {
+    /// 红点未读数 = max(0, lastSeq - readSeq)；无已读基线按 0 处理(首次不轰炸历史)。
+    static func unreadCount(lastSeq: Int, readSeq: Int?) -> Int {
+        guard let readSeq else { return 0 }
+        return max(0, lastSeq - readSeq)
+    }
+
+    /// 群聚合通知决策：
+    /// - 首次(无已读基线)由调用方先 seedIfNeeded(当前 lastSeq) → unread 0 → 不轰炸历史；
+    /// - 已读追平(unread <= 0)：若存在 notified 键 → clear(撤销通知并清键)；
+    /// - 正在群房间(suppressed)：跳过通知且把基线推进到当前 lastSeq，避免离开房间后补弹；
+    /// - 正常：同一 lastSeq 不重复通知；N=自上次通知以来群新消息数(无上次通知基线时取当前未读数)。
+    static func notificationDecision(
+        lastSeq: Int,
+        readSeq: Int?,
+        notifiedCount: Int?,
+        notifiedSeq: Int?,
+        suppressed: Bool
+    ) -> GroupUnreadDecision {
+        guard lastSeq > 0 else { return .skip }
+        let unread = unreadCount(lastSeq: lastSeq, readSeq: readSeq)
+        let hasNotifiedState = notifiedCount != nil || notifiedSeq != nil
+        if unread <= 0 {
+            return hasNotifiedState ? .clear : .skip
+        }
+        if suppressed {
+            return .updateBaseline(seq: lastSeq, count: unread)
+        }
+        if let notifiedSeq, lastSeq <= notifiedSeq {
+            return .skip
+        }
+        let count: Int
+        if let notifiedSeq {
+            count = max(0, lastSeq - notifiedSeq)
+        } else {
+            count = unread
+        }
+        guard count > 0 else { return .skip }
+        return .notify(count: count)
+    }
+}
+
+extension GroupChatService {
+    /// 群红点未读：首次见到该水位先播种基线=当前 lastSeq(防历史轰炸)，再按已读 seq 求差。
+    static func unreadCount(lastSeq: Int, defaults: UserDefaults = .standard) -> Int {
+        guard lastSeq > 0 else { return 0 }
+        ChatReadStore.seedIfNeeded(charId: groupId, lastSeq: lastSeq, defaults: defaults)
+        return ChatReadStore.unreadCount(charId: groupId, lastSeq: lastSeq, defaults: defaults)
+    }
+
+    /// 主页入口/群卡用：从本地群聊缓存聚合当前水位算未读；无缓存返回 0，不额外轮询。
+    static func cachedUnreadCount(defaults: UserDefaults = .standard) -> Int {
+        let messages = CacheStore.loadChatMessages(charId: groupId)
+        let lastSeq = messages.map(\.seq).max() ?? 0
+        return unreadCount(lastSeq: lastSeq, defaults: defaults)
+    }
+}
+
 // MARK: - GET /chat/api/group/typing 响应
 
 struct GroupChatTypingResponse: Codable {

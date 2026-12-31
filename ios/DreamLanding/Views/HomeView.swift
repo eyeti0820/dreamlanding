@@ -2,6 +2,7 @@ import SwiftUI
 
 struct HomeView: View {
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.scenePhase) private var scenePhase
 
     private var controlBorder: Color {
         colorScheme == .dark ? DreamTheme.inkBorder : DreamTheme.inkBorder.opacity(0.38)
@@ -18,6 +19,7 @@ struct HomeView: View {
         case shifts
         case weather
         case smartHome
+        case groupChat
     }
 
     @State private var summary: StateSummaryResponse?
@@ -30,6 +32,7 @@ struct HomeView: View {
     @State private var pokeIndex = 0
     @State private var isHeroExpanded = false
     @State private var route: [HomeRoute] = []
+    @State private var groupUnread = 0
 
     private let pokeLines = [
         "戳我干嘛，再戳要收费了",
@@ -81,6 +84,8 @@ struct HomeView: View {
 
                     bentoQuickRow
 
+                    groupChatBentoCard
+
                     todoPeriodRow
 
                     shiftsBentoCard
@@ -102,9 +107,15 @@ struct HomeView: View {
                 case .shifts: ShiftsView()
                 case .weather: WeatherView(weather: activeSummary?.weather, placeLabel: collector.currentPlaceLabel)
                 case .smartHome: SmartHomeView(homeSummary: activeSummary?.home, smartHomeState: smartHome)
+                case .groupChat: GroupChatView()
                 }
             }
             .refreshable { await refreshAll() }
+            .onAppear { refreshGroupBadge() }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { refreshGroupBadge() }
+            }
+            .onChange(of: route) { _, _ in refreshGroupBadge() }
             .task {
                 if config.isConfigured { await refreshAll() }
             }
@@ -538,6 +549,59 @@ struct HomeView: View {
             }
             .buttonStyle(.plain)
         }
+    }
+
+    /// S17:群聊 bento 直达入口(静态入口 + 本地缓存只读红点;不为此新增轮询)。
+    private var groupChatBentoCard: some View {
+        NavigationLink(value: HomeRoute.groupChat) {
+            HStack(spacing: 12) {
+                GroupCollageAvatar(size: 48)
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("相亲相爱一家人")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(DreamTheme.bentoInkText)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                    Text("和五个角色一起聊天")
+                        .font(.caption2)
+                        .foregroundStyle(DreamTheme.bentoInkText.opacity(0.72))
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: 8)
+
+                if groupUnread > 0 {
+                    GroupUnreadBadge(unread: groupUnread)
+                        .contentTransition(.numericText())
+                        .accessibilityHidden(true)
+                }
+
+                Image(systemName: "chevron.right")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(DreamTheme.bentoInkText.opacity(0.42))
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 13)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .homeCard(color: DreamTheme.bentoMint, cornerRadius: 24)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("home-group-chat")
+        .accessibilityLabel(groupChatAccessibilityLabel)
+        .animation(.snappy(duration: 0.22), value: groupUnread)
+    }
+
+    private var groupChatAccessibilityLabel: String {
+        if groupUnread > 0 {
+            return "相亲相爱一家人，\(groupUnread) 条未读"
+        }
+        return "相亲相爱一家人，和五个角色一起聊天"
+    }
+
+    private func refreshGroupBadge() {
+        groupUnread = GroupChatService.cachedUnreadCount()
     }
 
     private var todoPeriodRow: some View {

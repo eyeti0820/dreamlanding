@@ -177,6 +177,78 @@ enum ChatUnreadNotifier {
             }
         }
     }
+
+    // MARK: 群聊聚合通知(S17 独立通道；不改动私聊 evaluate)
+
+    static let groupTitle = "相亲相爱一家人"
+
+    /// 群聊未读聚合评估：同一条固定 identifier 更新(identifier(for: "group"))，
+    /// 文案固定「相亲相爱一家人 / 有 N 条新消息」，N=自上次通知以来群新消息数。
+    /// - 首次见到群且无已读基线：按当前 lastSeq 播种，不轰炸历史；
+    /// - 正在群房间(suppressed)：跳过投递但推进 notified 基线(并撤掉旧通知)；
+    /// - 未读归零：撤销通知并清 notified 键。
+    /// - deep_link 直指群房间(`dreamlanding://chat?char_id=group`)。
+    static func evaluateGroup(_ digest: GroupChatDigest, suppressed: Bool) async {
+        guard digest.lastSeq > 0 else { return }
+        let charId = GroupChatService.groupId
+        let defaults = UserDefaults.standard
+        let center = UNUserNotificationCenter.current()
+
+        ChatReadStore.seedIfNeeded(charId: charId, lastSeq: digest.lastSeq)
+        let readSeq = ChatReadStore.readSeq(for: charId)
+        let countKey = notifiedCountKey(for: charId)
+        let seqKey = notifiedSeqKey(for: charId)
+        let lastNotified = defaults.object(forKey: countKey) != nil ? defaults.integer(forKey: countKey) : nil
+        let lastNotifiedSeq = defaults.object(forKey: seqKey) != nil ? defaults.integer(forKey: seqKey) : nil
+
+        let decision = GroupUnreadPolicy.notificationDecision(
+            lastSeq: digest.lastSeq,
+            readSeq: readSeq,
+            notifiedCount: lastNotified,
+            notifiedSeq: lastNotifiedSeq,
+            suppressed: suppressed
+        )
+        let id = identifier(for: charId)
+
+        switch decision {
+        case .skip:
+            return
+        case .clear:
+            center.removePendingNotificationRequests(withIdentifiers: [id])
+            center.removeDeliveredNotifications(withIdentifiers: [id])
+            defaults.removeObject(forKey: countKey)
+            defaults.removeObject(forKey: seqKey)
+        case .updateBaseline(let seq, let count):
+            // 群房间开着：不弹通知，撤掉可能残留的旧横幅，同时推进基线
+            center.removePendingNotificationRequests(withIdentifiers: [id])
+            center.removeDeliveredNotifications(withIdentifiers: [id])
+            defaults.set(count, forKey: countKey)
+            defaults.set(seq, forKey: seqKey)
+        case .notify(let count):
+            guard await NotificationGate.ensureAuthorization() else { return }
+            guard !Task.isCancelled else { return }
+            let content = UNMutableNotificationContent()
+            content.title = groupTitle
+            content.body = "有 \(count) 条新消息"
+            content.sound = .default
+            content.threadIdentifier = threadIdentifier
+            let encodedCharId = charId.addingPercentEncoding(
+                withAllowedCharacters: CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_")
+            ) ?? charId
+            content.userInfo = [
+                "deep_link": "dreamlanding://chat?char_id=\(encodedCharId)",
+                "char_id": charId
+            ]
+            let request = UNNotificationRequest(identifier: id, content: content, trigger: nil)
+            do {
+                try await center.add(request)
+                defaults.set(count, forKey: countKey)
+                defaults.set(digest.lastSeq, forKey: seqKey)
+            } catch {
+                // 投递失败不记录已通知数，下次评估再试
+            }
+        }
+    }
 }
 
 // MARK: - HomeFeedMonitor(新朋友圈/新评论/新故事 → 本地横幅)

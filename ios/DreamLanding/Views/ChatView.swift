@@ -284,7 +284,11 @@ struct ChatListView: View {
             handleChatDeepLinkIfNeeded()
         }
         .navigationDestination(item: $deepLinkDigest) { digest in
-            ChatRoomView(digest: digest)
+            if digest.charId == GroupChatService.groupId {
+                GroupChatView()
+            } else {
+                ChatRoomView(digest: digest)
+            }
         }
         .sheet(item: $meetSheetDigest, onDismiss: {
             if let pending = pendingMeetLaunch {
@@ -307,6 +311,17 @@ struct ChatListView: View {
     /// 拉取失败且未知角色时不消费请求，保留待下次刷新成功再判断，避免静默丢深链。
     private func handleChatDeepLinkIfNeeded() {
         guard let request = router.chatOpenRequest else { return }
+        // S17:群聊通知深链 dreamlanding://chat?char_id=group 直推群房间(不参与私聊 digest 匹配)
+        if request.charId == GroupChatService.groupId {
+            router.consumeChatOpenRequest(request.id)
+            deepLinkDigest = ChatDigest(
+                charId: request.charId,
+                name: "相亲相爱一家人",
+                avatar: "",
+                lastSeq: 0
+            )
+            return
+        }
         if let digest = model.digests.first(where: { $0.charId == request.charId }) {
             router.consumeChatOpenRequest(request.id)
             deepLinkDigest = digest

@@ -7,7 +7,11 @@
 - 建立三件套(task_plan_群聊/findings_群聊/progress_群聊)+S15 任务书(docs/tasks/S15_TASK.md)
 - 下一步:开 Xcode → DSH headless 派单 S15 → 子 agent 审计 → commit
 
-## 2026-12-31 · S15 收官 + S16 派单
+## 2026-12-31 · S16 收官 + S17 派单
+- S16_COMMIT=698e195(10 文件 3074+;审计 10/10 PASS+83/83 断言);s16_*.log 移 /tmp/dl_s16_logs/
+- S17 侦察锚点:群房=module .chatRoom("group")@GroupChatView:436(通知抑制天然生效)| markRead 私聊口径=ChatView 620/758/857/1061 | 通知链=SyncScheduler:49 unreadCheck(15s)→fetchChatDigests→ChatUnreadNotifier.evaluate:391 | HomeRoute{todos,periods,shifts,weather,smartHome}+bento NavigationLink 模式 546/575/643 | ChatReadStore charId 通用
+- S17 任务书已建(W1 群已读/W2 通知聚合"相亲相爱一家人:N条新消息"/W3 unreadCheck 接线/W4 群卡红点/W5 主页bento入口/W6构建+断言/W7模拟器验收/W8回写);派单记录:
+
 - S15_COMMIT=467de60(9 文件,审计 8/8 PASS);s15_*.log 移 /tmp/dl_s15_logs/
 - UI 侦察:ChatView(2348 行,ChatListView 252/ChatRoomView 1141/录音无→语音只收不发/导航=NavigationLink 442);MeetView(2987 行,MeetCharacterTone 80/气泡组件 2703-2986/ChatBackgroundBackdropView 413);HomeView(1259 行,S17 菜单入口)
 - S16 任务书已建(docs/tasks/S16_TASK.md):W1 isSystem 修正/W2 VM/W3 房间页/W4 @芯片栏/W5 重置/W6 置顶群卡基础版/W7 构建自检/W8 回写;派单记录:
@@ -88,3 +92,42 @@
   - 未 git commit;临时脚本/截图/构建产物仅在 `/tmp` 且交付前清理(仓库内无杂物)
 - 完成声明:S16 全部交付物完成、构建 0 error、自测/渲染核验通过;待总控派独立审计后统一 commit(执行侧未 git commit)。
 
+## 2026-12-31 · S17 未读红点+通知聚合+主页入口 收尾完成(DSH 收尾,待独立审计)
+- 执行范围:W1-W8 收尾(前会话已完成实现落盘;本会话仅删 fixture、复验、真实数据视觉验收、回写文档);未 git commit;基线 HEAD=698e195;源码净改动 6 文件 +383/-10 行(不含文档)
+- 交付物:
+  - 改 `ios/DreamLanding/Services/GroupChatService.swift`(+68/-0):`GroupUnreadDecision`/`GroupUnreadPolicy`(未读计数/通知 N/抑制/清零决策)+ `GroupChatService.unreadCount(lastSeq:defaults:)`(`seedIfNeeded` 防历史轰炸)+ `cachedUnreadCount(defaults:)`(本地缓存红点数据源,无轮询)
+  - 改 `ios/DreamLanding/Services/NotificationCoordinator.swift`(+72/-0,仅追加):`ChatUnreadNotifier.evaluateGroup(_:suppressed:)` 群聚合独立通道(title `相亲相爱一家人` / body `有 N 条新消息` / identifier `chat-unread-group` / deep_link `dreamlanding://chat?char_id=group`;notified 键 `dl_chat_notified_unread_group`/`dl_chat_notified_seq_group`);私聊 `evaluate`/`clear` 无删除行
+  - 改 `ios/DreamLanding/Services/SyncScheduler.swift`(+98/-0):`runChatUnreadCheck` 追加 `fetchGroupChatDigest(force:maxAge:)`(缓存 max seq 增量/首次 pollInitial,单飞+1s TTL,仅前台,30 条窗口合并,群房激活不覆盖缓存)与 `scheduleGroupUnreadEvaluation`(串行/最新快照/评估时实时 suppressed);无新增定时器
+  - 改 `ios/DreamLanding/Views/GroupChatView.swift`(+65/-9):VM 群已读四点(进室 seed+markRead+clear、初始渲染、增量 poll、发送成功);`GroupUnreadBadge`(#FA5151 对齐私聊行)与群卡模型 `unread`/`syncUnread()`;文案无障碍含未读
+  - 改 `ios/DreamLanding/Views/ChatView.swift`(+16/-1):仅 `ChatListView` 群卡区域 + `char_id=="group"` 深链直达群房间分支;私聊房间/列表逻辑零改动
+  - 改 `ios/DreamLanding/Views/HomeView.swift`(+64/-0):`HomeRoute.groupChat` + bento 新卡「相亲相爱一家人」(`GroupCollageAvatar`+`bentoMint`+红点+chevron)→ `GroupChatView`;onAppear/scenePhase active/route 变化读 `cachedUnreadCount`,无新增轮询
+  - 还原 `ios/DreamLanding/DreamLandingApp.swift`:`git checkout --` 整文件还原,diff 0,`import UserNotifications` 与 `S17VisualFixture` 消失
+  - 文档:`docs/tasks/S17_DONE.md` + `findings_群聊.md §9` + 本文件 + `task_plan_群聊.md`
+- W1-W8 勾选:
+  - [x] W1 群已读口径(VM 四点 + ChatReadStore charId="group" + clear 通知)
+  - [x] W2 通知聚合(独立 evaluateGroup,title/body/identifier/deepLink/notified 键;私聊零改动)
+  - [x] W3 触发接线(runChatUnreadCheck 追加群 digest 增量;单飞/TTL;suppressed 跳过并更新基线)
+  - [x] W4 群卡红点(红点+数字、首次 seed、归零隐藏、房间返回清零)
+  - [x] W5 主页 bento 入口(浅/深色渲染;可选红点只读缓存)
+  - [x] W6 构建 0 error(任务书 flag 串非法 exit 65 → 用仓库标准 `OTHER_SWIFT_FLAGS='$(inherited) -disable-sandbox'` 增量构建成功)+ warning 与 S16 基线一致 36 行 + 轻量自测 61 断言全过
+  - [x] W7 模拟器真实数据验收:主页 bento 浅/深色、聊天列表群卡红点、群房间页 4 张 + 群通知横幅 1 张;红点→进群→清零端到端;截图 OCR/AX/像素校验,未并发上传图片;无 422
+  - [x] W8 三件套回写 + `docs/tasks/S17_DONE.md`;临时 fixture 还原;模拟器污染清理
+- 构建与自测证据:
+  - 任务书给出的 `OTHER_SWIFT_FLAGS='(XMX... = -DIWZUIB -suppress-warnings)'` 原样实跑 exit 65:`SwiftDriver unknown argument: '-suppress-warnings)'`(非法 token);改用标准命令:`cd ios && xcodebuild -project DreamLanding.xcodeproj -scheme DreamLanding -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/dl_dd_s17_final CODE_SIGNING_ALLOWED=NO OTHER_SWIFT_FLAGS='$(inherited) -disable-sandbox' build` → **BUILD SUCCEEDED / 0 error**;warning 36 行同基线(PickupCodeParser/ShiftOCRParser/SignalCollector/SettingsView 既有告警),改动文件 0 warning
+  - 自测:`/tmp/dl_s17_test/main.swift` + 真实 ChatService/GroupChatService/CacheStore/AppBranding/DreamModels/StoryService/MomentsService `swiftc` 编译,`CFFIXED_USER_HOME=/tmp/dl_s17_home` 隔离 → **61 passed, 0 failed**;覆盖未读计数/seed/markRead/清零、聚合 N/抑制 updateBaseline/同水位去重/回退、缓存红点、30 条窗口、语音与系统行往返、buildDigest、typing 解码
+- 模拟器真实数据验收(iPhone 18 Pro iOS 27.3):
+  - 先卸载旧 App(清除旧 fixture 容器与默认值)并删除 simulator 全局 `com.potato.dl2027` 域,重装最终构建;真实只读 GET 群 poll 重拉 seq 1677-1688(12 条);验收期间实时群聊新增 2 条,未读 3→5,均为真实数据
+  - 截图留 `/tmp/dl_s17_shots/`(非仓库):`01_home_light.png`(AX 标签 `相亲相爱一家人，3 条未读`)、`02_home_dark.png`、`03_chat_list_reddot_light.png`(AX 标签 `…，5 条未读，…`,红点像素 ~2034)、`04_group_room_light.png`(真实消息/6 位成员/@芯片)、`05_notification_banner_light.png`(真实 `evaluateGroup` 触发横幅 OCR「相亲相爱一家人」「有3条新消息」,SpringBoard 日志 requestIdentifier `chat-unread-group`)
+  - 端到端:点群卡进房后 `dl_chat_read_seq_group` 推进到真实 1688;无参重启后 Home 卡片标签无未读、列表群卡标签无「条未读」;最终容器仅真实 readSeq=1688 与真实缓存 1677-1688,无合成键/缓存,通知 pending/delivered 已清
+  - 降级说明:截图未上传图片模型(防 422),用 `xcrun simctl io screenshot` + 本地 Vision OCR + AXe 树 + 红点像素采样核验;`ios_sim_tap_element` 用于系统权限/深链确认弹窗;通知权限最终允许(用于横幅验证)
+- 红线自查:
+  - 零后端改动:`git diff -- server` 0 行;写端点零实弹(仅只读 GET 群 poll + App 既有只读请求)
+  - 私聊零回归:`ContentView.swift`/`MeetView.swift` 0 diff;`NotificationCoordinator.swift` 仅 +72/-0(私聊 evaluate/clear 零改动);`ChatView.swift` 仅 +16/-1(群卡区+群深链路由),ChatRoomView/ChatRoomViewModel 零改动
+  - `DreamLandingApp.swift` diff 0(fixture 与 UserNotifications import 已消失);未新增文件/未动 pbxproj
+  - 未 git commit;临时构建/脚本已清理;`s17_dsh.log` 保留(ignored)
+- 完成声明:S17 全部交付物完成、构建 0 error、自测 61/61、真实数据视觉验收通过;待总控派独立审计后统一 commit(执行侧未 git commit)。
+
+
+## 2026-12-31 · S17 收官
+- 审计 9/9 PASS 0 FAIL(独立76断言+独立构建;注记:派单flag串非法,标准`$(inherited) -disable-sandbox`复现BUILD SUCCEEDED);观察项6条入S17_AUDIT.md(非法flag模板/suppression注册窗口/ChatView深链支路/通知thread复用/重复轮询/断言脚本未固化)
+- S18输入:GroupMessage.isVisibleInChat已存在;合并链@GroupChatView:489-513+561-586;删除需持久hiddenSet防重拉复活

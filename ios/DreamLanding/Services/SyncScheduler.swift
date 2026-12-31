@@ -31,6 +31,9 @@ final class SyncScheduler {
     private var chatDigestCache: (value: [ChatDigest], at: Date)?
     private var chatDigestTask: (token: UUID, task: Task<[ChatDigest]?, Never>)?
 
+    private var groupDigestCache: (value: GroupChatDigest, at: Date)?
+    private var groupDigestTask: (token: UUID, task: Task<GroupChatDigest?, Never>)?
+
     private var momentsCache: (value: MomentsPostsResponse, at: Date)?
     private var momentsTask: (token: UUID, task: Task<MomentsPostsResponse?, Never>)?
 
@@ -44,6 +47,10 @@ final class SyncScheduler {
     private var pendingUnreadDigests: [ChatDigest]?
     private var unreadEvaluationTask: Task<Void, Never>?
     private var unreadEvaluationToken: UUID?
+
+    private var pendingGroupDigest: GroupChatDigest?
+    private var groupEvaluationTask: Task<Void, Never>?
+    private var groupEvaluationToken: UUID?
 
     private init() {
         registerInternalJob(interval: Self.unreadCheckInterval) { [weak self] in
@@ -228,12 +235,20 @@ final class SyncScheduler {
         unreadEvaluationTask = nil
         unreadEvaluationToken = nil
         pendingUnreadDigests = nil
+        groupEvaluationTask?.cancel()
+        groupEvaluationTask = nil
+        groupEvaluationToken = nil
+        pendingGroupDigest = nil
     }
 
     private func cancelModuleTasks() {
         chatDigestTask?.task.cancel()
         chatDigestTask = nil
         chatDigestCache = nil
+
+        groupDigestTask?.task.cancel()
+        groupDigestTask = nil
+        groupDigestCache = nil
 
         momentsTask?.task.cancel()
         momentsTask = nil
@@ -334,6 +349,11 @@ final class SyncScheduler {
 
     private func runChatUnreadCheck() async {
         _ = await fetchChatDigests(force: true)
+        guard !Task.isCancelled else { return }
+        // S17: 私聊 digest 之后追加群 digest(只读增量)评估；群房间开着时 suppressed 天然含 "group"
+        if let groupDigest = await fetchGroupChatDigest(force: true) {
+            scheduleGroupUnreadEvaluation(for: groupDigest)
+        }
     }
 
     private func runHomeFeedCheck() async {
@@ -393,6 +413,84 @@ final class SyncScheduler {
             if self.unreadEvaluationToken == token {
                 self.unreadEvaluationTask = nil
                 self.unreadEvaluationToken = nil
+            }
+        }
+    }
+
+    /// 群消息只读增量 digest（S17）：本地缓存最大 seq 作为 since 调 pollIncremental；无缓存首次走 pollInitial。
+    /// 单飞 + 1s 短 TTL 与私聊 digest 对齐；拉到新消息时合并落盘(群房间打开中由房间维护缓存，不覆盖)，
+    /// 供 runChatUnreadCheck 聚合通知与群卡红点共用；不新增定时器。
+    func fetchGroupChatDigest(force: Bool = false, maxAge: TimeInterval = 1.0) async -> GroupChatDigest? {
+        guard isForeground, !Task.isCancelled else { return nil }
+        if !force, let cache = groupDigestCache, Date().timeIntervalSince(cache.at) < maxAge {
+            return cache.value
+        }
+        if let pending = groupDigestTask {
+            return await pending.task.value
+        }
+        let token = UUID()
+        let task = Task<GroupChatDigest?, Never> { [weak self] in
+            guard let self, self.isForeground, !Task.isCancelled else { return nil }
+            let cachedMessages = CacheStore.loadChatMessages(charId: GroupChatService.groupId)
+            let since = cachedMessages.map(\.seq).max() ?? 0
+            let fetched: [ChatMessage]
+            do {
+                let response: ChatPollResponse
+                if since > 0 {
+                    response = try await GroupChatService.pollIncremental(since: since)
+                } else {
+                    response = try await GroupChatService.pollInitial()
+                }
+                guard self.isForeground, !Task.isCancelled else { return nil }
+                fetched = response.msgs.filter { $0.seq > 0 && $0.isVisibleInChat }
+            } catch {
+                return nil
+            }
+            // 再读一次缓存，合并房间期间可能新落盘的行；群房间激活时由房间维护缓存，不覆盖
+            let latestCached = CacheStore.loadChatMessages(charId: GroupChatService.groupId)
+            let merged = Self.mergedGroupMessages(cache: latestCached, incoming: fetched)
+            if !fetched.isEmpty, !self.suppressedChatCharIds.contains(GroupChatService.groupId) {
+                CacheStore.saveChatMessages(merged, charId: GroupChatService.groupId)
+            }
+            let digest = GroupChatService.buildDigest(messages: merged, typingIds: [])
+            guard self.isForeground, !Task.isCancelled else { return nil }
+            self.groupDigestCache = (digest, Date())
+            return digest
+        }
+        groupDigestTask = (token, task)
+        let value = await task.value
+        if groupDigestTask?.token == token { groupDigestTask = nil }
+        return value
+    }
+
+    private static func mergedGroupMessages(cache: [ChatMessage], incoming: [ChatMessage]) -> [ChatMessage] {
+        var bySeq: [Int: ChatMessage] = [:]
+        for message in cache where message.seq > 0 && message.isVisibleInChat {
+            bySeq[message.seq] = message
+        }
+        for message in incoming where message.seq > 0 && message.isVisibleInChat {
+            bySeq[message.seq] = message
+        }
+        return Array(bySeq.values.sorted { $0.seq < $1.seq }.suffix(CacheStore.chatWindowLimit))
+    }
+
+    /// 群聚合通知串行评估：多次群 digest 更新只保留最新快照排队；评估时实时取 suppressed 集合。
+    private func scheduleGroupUnreadEvaluation(for digest: GroupChatDigest) {
+        pendingGroupDigest = digest
+        guard isForeground, groupEvaluationTask == nil, !Task.isCancelled else { return }
+        let token = UUID()
+        groupEvaluationToken = token
+        groupEvaluationTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            while !Task.isCancelled, self.isForeground, self.groupEvaluationToken == token {
+                guard let next = self.pendingGroupDigest else { break }
+                self.pendingGroupDigest = nil
+                let suppressed = self.suppressedChatCharIds.contains(GroupChatService.groupId)
+                await ChatUnreadNotifier.evaluateGroup(next, suppressed: suppressed)
+            }
+            if self.groupEvaluationToken == token {
+                self.groupEvaluationTask = nil
+                self.groupEvaluationToken = nil
             }
         }
     }

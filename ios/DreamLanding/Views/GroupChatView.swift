@@ -191,6 +191,7 @@ enum GroupPalette {
         dark: UIColor(white: 1, alpha: 0.12)
     )
     static let timeText = groupDynamic(light: 0x5F6A61, dark: 0x9AA89E)
+    static let badgeRed = Color(red: 0.980, green: 0.318, blue: 0.318) // #FA5151 对齐私聊行未读红点
     static let toastFill = Color.black.opacity(0.78)
 
     static let neutralSurface = groupDynamic(light: 0xE9E4D8, dark: 0x3A403B)
@@ -427,6 +428,13 @@ final class GroupChatRoomViewModel: ObservableObject {
     func runLoop() async {
         if !hasLoadedOnce {
             hasLoadedOnce = true
+            // S17 W1:进群即清红角标 + 撤销群未读通知(对齐 ChatRoomView 620/621)
+            let knownMax = max(sinceSeq, messages.filter { $0.seq > 0 }.map(\.seq).max() ?? 0)
+            if knownMax > 0 {
+                ChatReadStore.seedIfNeeded(charId: Self.groupId, lastSeq: knownMax)
+                ChatReadStore.markRead(charId: Self.groupId, seq: knownMax)
+            }
+            ChatUnreadNotifier.clear(charId: Self.groupId)
         }
         loadFailed = false
         await loadInitial()
@@ -504,6 +512,9 @@ final class GroupChatRoomViewModel: ObservableObject {
         freshSeqs = Set(freshLocal.map(\.seq))
         sinceSeq = mergedServer.last?.seq ?? 0
         CacheStore.saveChatMessages(merged, charId: Self.groupId)
+        if let lastVisible = mergedServer.last?.seq {
+            ChatReadStore.markRead(charId: Self.groupId, seq: lastVisible)
+        }
     }
 
     private func reloadAfterReset() async {
@@ -567,6 +578,9 @@ final class GroupChatRoomViewModel: ObservableObject {
             sortMessages()
             freshSeqs.formUnion(fresh.map(\.seq))
             CacheStore.saveChatMessages(messages, charId: Self.groupId)
+            if let maxFresh = fresh.map(\.seq).max() {
+                ChatReadStore.markRead(charId: Self.groupId, seq: maxFresh)
+            }
         }
 
         if let maxSeq = response.msgs.map(\.seq).max(), maxSeq > sinceSeq {
@@ -662,6 +676,7 @@ final class GroupChatRoomViewModel: ObservableObject {
             }
 
             sinceSeq = max(sinceSeq, realSeq)
+            ChatReadStore.markRead(charId: Self.groupId, seq: realSeq)
             CacheStore.saveChatMessages(messages, charId: Self.groupId)
             await pollOnce()
         } catch {
@@ -2435,11 +2450,29 @@ struct GroupMentionTextView: UIViewRepresentable {
     }
 }
 
-// MARK: - 置顶群卡(基础版:拼贴头像 + 缓存摘要 + typing；未读/通知留 S17)
+// MARK: - 置顶群卡(拼贴头像 + 缓存摘要 + typing + S17 未读红点)
+
+/// 未读红点数字：样式对齐 ChatDigestRow(11pt semibold / 白字 / ≥18pt 胶囊 / #FA5151)。
+struct GroupUnreadBadge: View {
+    let unread: Int
+
+    var body: some View {
+        Text(unread > 99 ? "99+" : "\(unread)")
+            .font(.system(size: 11, weight: .semibold))
+            .monospacedDigit()
+            .foregroundStyle(Color.white)
+            .padding(.horizontal, 5)
+            .frame(minWidth: 18, minHeight: 18)
+            .background(GroupPalette.badgeRed)
+            .clipShape(Capsule())
+            .accessibilityLabel("\(unread) 条未读")
+    }
+}
 
 @MainActor
 final class GroupChatCardModel: ObservableObject {
     @Published private(set) var digest = GroupChatDigest(lastSeq: 0, lastTs: nil, preview: "", typingIds: [])
+    @Published private(set) var unread = 0
 
     private var messages: [ChatMessage] = []
     private var typingIds: [String] = []
@@ -2452,6 +2485,7 @@ final class GroupChatCardModel: ObservableObject {
     func reloadFromCache() {
         messages = CacheStore.loadChatMessages(charId: GroupChatService.groupId)
         digest = GroupChatService.buildDigest(messages: messages, typingIds: typingIds)
+        syncUnread()
     }
 
     func refresh() async {
@@ -2466,7 +2500,15 @@ final class GroupChatCardModel: ObservableObject {
         }
         guard !Task.isCancelled else { return }
         typingIds = ids
+        // 拉 typing 期间调度器/群房间可能已更新缓存,以最新缓存重算 digest 与红点
+        messages = CacheStore.loadChatMessages(charId: GroupChatService.groupId)
         digest = GroupChatService.buildDigest(messages: messages, typingIds: ids)
+        syncUnread()
+    }
+
+    private func syncUnread() {
+        // 首次见到水位先 seedIfNeeded 基线=当前 lastSeq(防历史轰炸),再求 unread=max(0,lastSeq-readSeq)
+        unread = GroupChatService.unreadCount(lastSeq: digest.lastSeq)
     }
 
     func runPolling() async {
@@ -2491,7 +2533,7 @@ struct GroupChatCardSection: View {
         NavigationLink {
             GroupChatView()
         } label: {
-            GroupChatCardRow(digest: model.digest, typingNames: model.typingNames)
+            GroupChatCardRow(digest: model.digest, typingNames: model.typingNames, unread: model.unread)
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("group-chat-row")
@@ -2507,17 +2549,24 @@ struct GroupChatCardSection: View {
     }
 
     private var accessibilityText: String {
-        if let typing = GroupChatDisplayLogic.typingText(from: model.typingNames) {
-            return "相亲相爱一家人群聊，\(typing)"
+        var parts = ["相亲相爱一家人群聊"]
+        if model.unread > 0 {
+            parts.append("\(model.unread) 条未读")
         }
-        let preview = model.digest.preview.trimmingCharacters(in: .whitespacesAndNewlines)
-        return preview.isEmpty ? "相亲相爱一家人群聊" : "相亲相爱一家人群聊，\(preview)"
+        if let typing = GroupChatDisplayLogic.typingText(from: model.typingNames) {
+            parts.append(typing)
+        } else {
+            let preview = model.digest.preview.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !preview.isEmpty { parts.append(preview) }
+        }
+        return parts.joined(separator: "，")
     }
 }
 
 private struct GroupChatCardRow: View {
     let digest: GroupChatDigest
     let typingNames: [String]
+    let unread: Int
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
@@ -2550,16 +2599,23 @@ private struct GroupChatCardRow: View {
 
             Spacer(minLength: 6)
 
-            VStack(alignment: .trailing, spacing: 4) {
+            VStack(alignment: .trailing, spacing: 5) {
                 Text(ChatTime.relativeListTime(from: digest.lastTs))
                     .font(.caption2)
                     .monospacedDigit()
                     .foregroundStyle(GroupPalette.timeText)
                     .lineLimit(1)
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(GroupPalette.inkSecondary.opacity(0.55))
+                if unread > 0 {
+                    GroupUnreadBadge(unread: unread)
+                        .accessibilityHidden(true)
+                        .transition(.scale(scale: 0.7).combined(with: .opacity))
+                } else {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(GroupPalette.inkSecondary.opacity(0.55))
+                }
             }
+            .animation(.snappy(duration: 0.22), value: unread > 0)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
