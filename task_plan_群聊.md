@@ -8,7 +8,8 @@
 - 摸底完成(后端 API 契约+App 资产盘点),需求与主人对齐完毕(终版决策见 findings_群聊.md §1)
 - S15 服务层完成(commit 467de60,独立审计 8/8 PASS)
 - S16 群聊房间页 UI 完成(commit 698e195,审计 10/10 PASS+83/83 断言)
-- S17 未读红点+通知聚合+主页入口执行完成,待独立审计:任务书=docs/tasks/S17_TASK.md,执行报告=docs/tasks/S17_DONE.md(收尾:fixture 还原/构建 0 error/61 断言/真实数据模拟器验收/污染清理)
+- S17 已完成(commit 04ee356,审计 9/9 PASS)
+- S18 长按删除本地隐藏(群+私聊)执行完成,待独立审计:任务书=docs/tasks/S18_TASK.md,执行报告=docs/tasks/S18_DONE.md(W1-W6:ChatDeleteStore+群/私聊 ingestion 过滤+气泡 contextMenu/确认弹窗+重置联动;构建 0 error/45 断言/真数据模拟器验收/清理)
 
 ## 切片(每片:DSH 执行 → GA 子 agent 独立审计 → 回写文档 → 清残留 → commit)
 - **S15 服务层**:GroupChatService/typing 端点/meta.speaker/群缓存复用/群卡数据聚合(pure data)。零 UI。

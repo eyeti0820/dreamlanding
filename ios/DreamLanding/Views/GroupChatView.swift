@@ -417,8 +417,13 @@ final class GroupChatRoomViewModel: ObservableObject {
         // 进房先秒显本地缓存(最多 30 条)，随后 pollInitial 拉最近 200 条
         let cached = CacheStore.loadChatMessages(charId: Self.groupId)
         if !cached.isEmpty {
-            messages = cached
-            renderedSeqs = Set(cached.map(\.seq))
+            let visible = ChatDeleteStore.filtering(
+                cached,
+                deletedSeqs: ChatDeleteStore.deletedSeqs(for: Self.groupId)
+            )
+            messages = visible
+            renderedSeqs = Set(visible.map(\.seq))
+            // 水位保留原始缓存最大 seq：被隐藏的最新行不重复拉取，只在展示层剔除
             sinceSeq = cached.map(\.seq).max() ?? 0
             isSyncing = true
             hadCacheOnEntry = true
@@ -485,8 +490,10 @@ final class GroupChatRoomViewModel: ObservableObject {
     }
 
     private func applyInitial(_ rawMessages: [ChatMessage]) {
+        let deleted = ChatDeleteStore.deletedSeqs(for: Self.groupId)
         var bySeq: [Int: ChatMessage] = [:]
-        for message in rawMessages where message.seq > 0 && message.isVisibleInChat {
+        for message in rawMessages
+        where message.seq > 0 && message.isVisibleInChat && !deleted.contains(message.seq) {
             bySeq[message.seq] = message
         }
         let fetched = bySeq.values.sorted { $0.seq < $1.seq }
@@ -502,7 +509,10 @@ final class GroupChatRoomViewModel: ObservableObject {
         let pendingLocal = messages.filter { $0.seq <= 0 }
         let fetchedMax = fetched.last?.seq ?? 0
         let freshLocal = oldServer.filter {
-            freshSeqs.contains($0.seq) && !fetchedSeqs.contains($0.seq) && $0.seq > fetchedMax
+            freshSeqs.contains($0.seq)
+                && !fetchedSeqs.contains($0.seq)
+                && $0.seq > fetchedMax
+                && !deleted.contains($0.seq)
         }
         let mergedServer = (fetched + freshLocal).sorted { $0.seq < $1.seq }
         let merged = mergedServer + pendingLocal
@@ -510,7 +520,9 @@ final class GroupChatRoomViewModel: ObservableObject {
         messages = merged
         renderedSeqs = Set(mergedServer.map(\.seq))
         freshSeqs = Set(freshLocal.map(\.seq))
-        sinceSeq = mergedServer.last?.seq ?? 0
+        // 水位按服务端原始最大 seq 推进(含被本地隐藏的行)，避免轮询反复重拉已隐藏消息
+        let rawMax = max(rawMessages.map(\.seq).max() ?? 0, mergedServer.last?.seq ?? 0)
+        sinceSeq = rawMax
         CacheStore.saveChatMessages(merged, charId: Self.groupId)
         if let lastVisible = mergedServer.last?.seq {
             ChatReadStore.markRead(charId: Self.groupId, seq: lastVisible)
@@ -518,6 +530,8 @@ final class GroupChatRoomViewModel: ObservableObject {
     }
 
     private func reloadAfterReset() async {
+        // 群重置成功：清空本地隐藏表，历史从新开始(旧消息允许重新显示)
+        ChatDeleteStore.removeAll(charId: Self.groupId)
         pendingImages.removeAll()
         CacheStore.saveChatMessages([], charId: Self.groupId)
         prependAnchor = nil
@@ -557,8 +571,9 @@ final class GroupChatRoomViewModel: ObservableObject {
     }
 
     private func applyPoll(_ response: ChatPollResponse) {
+        let deleted = ChatDeleteStore.deletedSeqs(for: Self.groupId)
         let visible = response.msgs
-            .filter { $0.seq > 0 && $0.isVisibleInChat }
+            .filter { $0.seq > 0 && $0.isVisibleInChat && !deleted.contains($0.seq) }
             .sorted { $0.seq < $1.seq }
 
         var fresh: [ChatMessage] = []
@@ -686,6 +701,21 @@ final class GroupChatRoomViewModel: ObservableObject {
             restoreDraft = text
             showToast("发送失败：\(error.localizedDescription)")
         }
+    }
+
+    // MARK: 本地删除(长按气泡，仅从本地隐藏，不触碰服务器)
+
+    func deleteMessage(seq: Int) {
+        guard seq > 0 else {
+            // 乐观 pending 行(seq<=0)：仅内存移除，不入隐藏表
+            messages.removeAll { $0.seq == seq }
+            return
+        }
+        ChatDeleteStore.add(charId: Self.groupId, seq: seq)
+        messages.removeAll { $0.seq == seq }
+        renderedSeqs.remove(seq)
+        freshSeqs.remove(seq)
+        CacheStore.saveChatMessages(messages, charId: Self.groupId)
     }
 
     // MARK: 重置(/new，二次确认由 View 触发)
@@ -894,6 +924,8 @@ struct GroupChatView: View {
     @State private var pickedItem: PhotosPickerItem?
     @State private var lightbox: GroupChatLightboxItem?
     @State private var showResetConfirm = false
+    @State private var deleteTarget: ChatMessage?
+    @State private var deleteFeedback = 0
     @State private var runToken = 0
     @State private var isNearBottom = true
     @State private var didInitialScroll = false
@@ -944,6 +976,23 @@ struct GroupChatView: View {
         } message: {
             Text("历史将从新开始")
         }
+        .confirmationDialog(
+            "删除这条消息？",
+            isPresented: Binding(
+                get: { deleteTarget != nil },
+                set: { if !$0 { deleteTarget = nil } }
+            ),
+            titleVisibility: .visible,
+            presenting: deleteTarget
+        ) { target in
+            Button("删除", role: .destructive) {
+                performDelete(target)
+            }
+            Button("取消", role: .cancel) {}
+        } message: { _ in
+            Text("仅从本地移除")
+        }
+        .sensoryFeedback(.success, trigger: deleteFeedback)
         .overlay(alignment: .top) {
             if let toast = vm.toast {
                 Text(toast)
@@ -1092,6 +1141,9 @@ struct GroupChatView: View {
                                             },
                                             onPlayVoice: { target in
                                                 toggleVoice(target)
+                                            },
+                                            onRequestDelete: { target in
+                                                deleteTarget = target
                                             }
                                         )
                                     }
@@ -1307,6 +1359,15 @@ struct GroupChatView: View {
                 vm.showToast("语音播放失败")
             }
         }
+    }
+
+    private func performDelete(_ message: ChatMessage) {
+        if audio.currentSeq == message.seq {
+            audio.stop()
+        }
+        vm.deleteMessage(seq: message.seq)
+        vm.showToast("已从本地移除")
+        deleteFeedback += 1
     }
 
     // MARK: 底部：@ 芯片栏 + 待发图片 + 输入栏
@@ -1561,9 +1622,20 @@ private struct GroupMessageRow: View {
     let isFresh: Bool
     let onTapImage: (URL) -> Void
     let onPlayVoice: (ChatMessage) -> Void
+    let onRequestDelete: (ChatMessage) -> Void
 
     private var member: GroupChatMember {
         GroupChatMember.member(for: message.speakerId)
+    }
+
+    /// 长按气泡菜单：原生 contextMenu + 破坏性红色「删除」(带垃圾桶图标)。
+    @ViewBuilder
+    private var deleteMenu: some View {
+        Button(role: .destructive) {
+            onRequestDelete(message)
+        } label: {
+            Label("删除", systemImage: "trash")
+        }
     }
 
     var body: some View {
@@ -1583,6 +1655,7 @@ private struct GroupMessageRow: View {
     private var userRow: some View {
         HStack(alignment: .top, spacing: 8) {
             userContent
+                .contextMenu { deleteMenu }
             GroupAvatarTile(
                 avatarPath: GroupChatMember.user.avatarPath,
                 name: GroupChatMember.user.name,
@@ -1653,6 +1726,7 @@ private struct GroupMessageRow: View {
                 nameTag
                 assistantContent
             }
+            .contextMenu { deleteMenu }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

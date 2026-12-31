@@ -605,10 +605,15 @@ final class ChatRoomViewModel: ObservableObject {
         // 进页先秒显本地缓存(最多 30 条)，由 runLoop 后台再拉云端窗口替换
         let cached = CacheStore.loadChatMessages(charId: digest.charId)
         if !cached.isEmpty {
-            messages = cached
-            renderedSeqs = Set(cached.map(\.seq))
+            let visible = ChatDeleteStore.filtering(
+                cached,
+                deletedSeqs: ChatDeleteStore.deletedSeqs(for: digest.charId)
+            )
+            messages = visible
+            renderedSeqs = Set(visible.map(\.seq))
+            // 水位保留原始缓存最大 seq：被本地隐藏的最新行不重复拉取，只在展示层剔除
             sinceSeq = cached.last?.seq ?? 0
-            errorBySeq = Self.errors(in: cached)
+            errorBySeq = Self.errors(in: visible)
             // 缓存满了 30 条说明可能还有更早消息；云端刷新失败后仍可上滑在线翻旧(不入缓存)
             hasMoreHistory = cached.count >= Self.latestWindowLimit
             isSyncing = true
@@ -744,7 +749,10 @@ final class ChatRoomViewModel: ObservableObject {
                 limit: Self.latestWindowLimit
             )
             guard !Task.isCancelled else { return }
-            let cloudVisible = fetched.filter { $0.isVisibleInChat }.sorted { $0.seq < $1.seq }
+            let deleted = ChatDeleteStore.deletedSeqs(for: charId)
+            let cloudVisible = fetched
+                .filter { $0.isVisibleInChat && !deleted.contains($0.seq) }
+                .sorted { $0.seq < $1.seq }
             let cloudMaxSeq = max(fetched.map(\.seq).max() ?? 0, cloudVisible.map(\.seq).max() ?? 0)
 
             // 云端最新窗口为准；只保留本地乐观 pending 与拉取期间本次会话新到的行(防先显后刷覆盖竞态)
@@ -753,7 +761,10 @@ final class ChatRoomViewModel: ObservableObject {
                 bySeq[message.seq] = message
             }
             for message in messages
-            where message.seq > 0 && freshSeqsThisSession.contains(message.seq) && bySeq[message.seq] == nil {
+            where message.seq > 0
+                && freshSeqsThisSession.contains(message.seq)
+                && bySeq[message.seq] == nil
+                && !deleted.contains(message.seq) {
                 bySeq[message.seq] = message
             }
             let merged = Array(bySeq.values.sorted { $0.seq < $1.seq }.suffix(Self.latestWindowLimit))
@@ -801,8 +812,9 @@ final class ChatRoomViewModel: ObservableObject {
         defer { isLoadingEarlier = false }
         do {
             let fetched = try await ChatService.fetchHistory(charId: charId, beforeSeq: before, limit: Self.pageSize)
+            let deleted = ChatDeleteStore.deletedSeqs(for: charId)
             let visible = fetched
-                .filter { $0.isVisibleInChat && !renderedSeqs.contains($0.seq) }
+                .filter { $0.isVisibleInChat && !deleted.contains($0.seq) && !renderedSeqs.contains($0.seq) }
                 .sorted { $0.seq < $1.seq }
 
             if fetched.count < Self.pageSize || visible.isEmpty {
@@ -857,7 +869,10 @@ final class ChatRoomViewModel: ObservableObject {
         }
         errorBySeq = errors
 
-        let visible = response.msgs.filter { $0.isVisibleInChat }.sorted { $0.seq < $1.seq }
+        let deleted = ChatDeleteStore.deletedSeqs(for: charId)
+        let visible = response.msgs
+            .filter { $0.isVisibleInChat && !deleted.contains($0.seq) }
+            .sorted { $0.seq < $1.seq }
         let fresh = visible.filter { !renderedSeqs.contains($0.seq) }
         if !fresh.isEmpty {
             for message in fresh {
@@ -1087,6 +1102,25 @@ final class ChatRoomViewModel: ObservableObject {
         }
     }
 
+    // MARK: 本地删除(长按气泡，仅从本地隐藏，不触碰服务器)
+
+    func deleteMessage(seq: Int) {
+        guard seq > 0 else {
+            // 乐观 pending 行(seq<=0)：仅内存移除，不入隐藏表
+            messages.removeAll { $0.seq == seq }
+            return
+        }
+        ChatDeleteStore.add(charId: charId, seq: seq)
+        messages.removeAll { $0.seq == seq }
+        renderedSeqs.remove(seq)
+        freshSeqsThisSession.remove(seq)
+        errorBySeq.removeValue(forKey: seq)
+        retryingSeqs.remove(seq)
+        retryGuardPollID.removeValue(forKey: seq)
+        staggerSeqs.remove(seq)
+        CacheStore.saveChatMessages(messages, charId: charId)
+    }
+
     // MARK: 失败重试(点击红 ⚠️)
 
     func retry(seq: Int) {
@@ -1172,6 +1206,8 @@ struct ChatRoomView: View {
     @State private var inputText = ""
     @State private var pickedItem: PhotosPickerItem?
     @State private var lightbox: ChatLightboxItem?
+    @State private var deleteTarget: ChatMessage?
+    @State private var deleteFeedback = 0
     @State private var runToken = 0
     @State private var didScrollDownFromTop = false
     @State private var isNearBottom = true
@@ -1221,6 +1257,23 @@ struct ChatRoomView: View {
         .fullScreenCover(item: $lightbox) { item in
             ChatImageLightboxView(item: item)
         }
+        .confirmationDialog(
+            "删除这条消息？",
+            isPresented: Binding(
+                get: { deleteTarget != nil },
+                set: { if !$0 { deleteTarget = nil } }
+            ),
+            titleVisibility: .visible,
+            presenting: deleteTarget
+        ) { target in
+            Button("删除", role: .destructive) {
+                performDelete(target)
+            }
+            Button("取消", role: .cancel) {}
+        } message: { _ in
+            Text("仅从本地移除")
+        }
+        .sensoryFeedback(.success, trigger: deleteFeedback)
         .overlay(alignment: .top) {
             if let toast = vm.toast {
                 Text(toast)
@@ -1329,6 +1382,9 @@ struct ChatRoomView: View {
                                             if isNearBottom {
                                                 scrollToBottom(proxy: proxy, animated: true)
                                             }
+                                        },
+                                        onRequestDelete: { target in
+                                            deleteTarget = target
                                         }
                                     )
                                     .id(message.id)
@@ -1585,6 +1641,15 @@ struct ChatRoomView: View {
         }
     }
 
+    private func performDelete(_ message: ChatMessage) {
+        if audio.currentSeq == message.seq {
+            audio.stop()
+        }
+        vm.deleteMessage(seq: message.seq)
+        vm.showToast("已从本地移除")
+        deleteFeedback += 1
+    }
+
     // MARK: 输入栏
 
     private var trimmedInput: String {
@@ -1742,6 +1807,17 @@ private struct ChatMessageRow: View {
     let onTapImage: (URL) -> Void
     let onPlayVoice: (ChatMessage) -> Void
     let onBubbleReveal: () -> Void
+    let onRequestDelete: (ChatMessage) -> Void
+
+    /// 长按气泡菜单：原生 contextMenu + 破坏性红色「删除」(带垃圾桶图标)。
+    @ViewBuilder
+    private var deleteMenu: some View {
+        Button(role: .destructive) {
+            onRequestDelete(message)
+        } label: {
+            Label("删除", systemImage: "trash")
+        }
+    }
 
     var body: some View {
         Group {
@@ -1775,6 +1851,7 @@ private struct ChatMessageRow: View {
     private var userRow: some View {
         HStack(alignment: .top, spacing: 8) {
             userContent
+                .contextMenu { deleteMenu }
             ChatAvatar(avatarPath: ChatService.userAvatarPath, name: "我", charId: nil, size: 38)
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
@@ -1800,6 +1877,7 @@ private struct ChatMessageRow: View {
         HStack(alignment: .top, spacing: 8) {
             ChatAvatar(avatarPath: digest.avatar, name: digest.displayName, charId: digest.charId, size: 38)
             assistantContent
+                .contextMenu { deleteMenu }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

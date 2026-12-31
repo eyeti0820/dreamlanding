@@ -131,3 +131,34 @@
 ## 2026-12-31 · S17 收官
 - 审计 9/9 PASS 0 FAIL(独立76断言+独立构建;注记:派单flag串非法,标准`$(inherited) -disable-sandbox`复现BUILD SUCCEEDED);观察项6条入S17_AUDIT.md(非法flag模板/suppression注册窗口/ChatView深链支路/通知thread复用/重复轮询/断言脚本未固化)
 - S18输入:GroupMessage.isVisibleInChat已存在;合并链@GroupChatView:489-513+561-586;删除需持久hiddenSet防重拉复活
+
+## 2026-12-31 · S17 commit + S18 派单
+- S17_COMMIT=04ee356(12文件744+;审计9/9 PASS);日志归档 /tmp/dl_s17_logs/
+- S18 任务书已建(长按删除本地隐藏:ChatDeleteStore+群/私聊ingestion过滤+重置联动;⚠deleteAttachment真删服务器禁碰);派单记录:
+
+
+## 2026-12-31 · S18 长按删除本地隐藏(群+私聊)执行完成(DSH 执行,待独立审计)
+- 执行范围:W1-W6 全部完成;未 git commit;基线 HEAD=04ee356(工作区原有 S18_TASK.md + progress 派单行)
+- 交付物:
+  - 改 `ios/DreamLanding/Services/ChatService.swift`(+66/-1):新增 `ChatDeleteStore`(键 `dl_chat_deleted_seqs_<charId>`、JSON seq 数组、纯函数 decode/encode/inserting/filtering、add 幂等、removeAll);`ChatMessage.isVisibleInChat` 追加隐藏表剔除(统一防线,使 CacheStore/SyncScheduler 不回流隐藏行)
+  - 改 `ios/DreamLanding/Views/GroupChatView.swift`(执行时 +92/-9;S18B 回退群卡改动后最终 +80/-6):VM 缓存加载/applyInitial/applyPoll 三 ingestion 全过滤(renderedSeqs/freshSeqs 同步剔除,水位按服务端原始 max);`deleteMessage(seq:)`(seq<=0 仅内存);`reloadAfterReset()` 联动 `removeAll("group")`;`GroupChatCardModel` 读缓存过滤(已于 S18B 回退,最终 0 diff);`GroupMessageRow` 文本/图片/语音 contextMenu 红色删除 → `confirmationDialog`「删除这条消息？/仅从本地移除」→ success 触觉 + toast「已从本地移除」(删正在播放语音先停播)
+  - 改 `ios/DreamLanding/Views/ChatView.swift`(+85/-7):仅 `ChatRoomViewModel`(初始缓存过滤 + loadLatestHistory/loadEarlier/applyPoll 过滤 + deleteMessage)、`ChatRoomView` 气泡行/确认弹窗/performDelete、`ChatMessageRow` contextMenu;聊天列表/群卡/S17 深链代码 0 diff
+  - 新 `docs/tasks/S18_DONE.md`;回写 `findings_群聊.md §10` + 本文件 + `task_plan_群聊.md`;无新源码文件,pbxproj 未动
+- W1-W6 勾选:
+  - [x] W1 ChatDeleteStore(范式对齐 ChatReadStore,API 齐全,幂等,纯函数边界)
+  - [x] W2 群聊三 ingestion+缓存过滤+气泡 contextMenu/确认/触觉/持久+重置联动+群卡过滤
+  - [x] W3 私聊同款(缓存+~747/805/860 过滤,charId=角色 id,禁改区域零触碰)
+  - [x] W4 断言 45/45(纯函数边界+删→重拉→不复活/重启/重置恢复/群卡过滤)
+  - [x] W5 标准 flag clean build 0 error(warning 36 行基线,改动文件 0 warning)+模拟器真数据群删 seq 1688/私聊删 seq 1649→轮询20s/全量重拉/重启不复活;浅色截图 3 张逐张上传
+  - [x] W6 S18_DONE+三件套+清理临时物(仅留 3 张证据截图 + s18_dsh.log)
+- 验证数据:容器 prefs `dl_chat_deleted_seqs_group="[1688]"`、`dl_chat_deleted_seqs_shenxinghui="[1649]"`;群缓存 11 条(1677-1687)、私聊缓存 29 条(无 1649);重启后群卡预览为 seq 1687「夏以昼:来了，我在呢…」
+- 红线自查:server 0 diff;ChatView 仅允许区域(无 ChatListView hunk);MeetView/ContentView/HomeView/NotificationCoordinator/SyncScheduler/CacheStore 0 diff;diff 无 deleteAttachment/写端点新增调用;写端点零实弹;未 commit
+- 观察项:私聊列表摘要仍显示服务端 digest(禁改列表);iOS 27 confirmationDialog 锚定气泡不展示 cancel 按钮(代码保留 cancel role);语音/图片 contextMenu 本轮真数据仅文本实删,其余由代码+断言覆盖
+
+## 2026-12-31 · S18 返工(S18B,独立审计 FAIL 第 6 项:群卡被改)
+- 审计阻塞:`GroupChatView.swift` 中 `GroupChatCardModel` 3 处 `CacheStore.loadChatMessages` 被替换为 `Self.visibleCachedMessages()` 并新增 helper,违反任务书红线 3「群卡/S17 新增代码禁动」。
+- 链核验:`GroupChatCardModel.reloadFromCache()/refresh()` → `CacheStore.loadChatMessages(charId: GroupChatService.groupId)` → 过滤 `isVisibleInChat` → `ChatDeleteStore.deletedSeqs(for: charId).contains(seq)` 命中即隐藏；真实群缓存行 `char_id="group"`，故回退后群卡仍自动过滤，不会展示已删消息。
+- 回退:仅手工回退 `GroupChatCardModel` 3 处调用+helper/注释,该区域与 HEAD 逐行一致;W2 其他改动未动;最终 `GroupChatView.swift` +80/-6(原 +92/-9),三源码合计 +231/-14。
+- 验证:标准 `OTHER_SWIFT_FLAGS='$(inherited) -disable-sandbox'` 增量构建(同 `/tmp/dl_dd_s18b`)exit 0 / BUILD SUCCEEDED / 0 error,改动文件 0 warning(warning 36 行基线);真实源码 `swiftc` 断言 31/31(含删 1688→群卡 digest 1687、删 1687→1686 预览推演、未过滤保存/重启/私聊同 seq/pending/reset)。
+- 模拟器真数据复核(iPhone 18 Pro iOS 27.3 浅色,保留真实容器):进群删最新真实消息 seq 1687 → 隐藏表 `[1687,1688]`、群缓存 10 条(1677-1686)、轮询 18s 不复活 → 返回聊天列表群卡预览由 1687「夏以昼：来了，我在呢…」回退到 1686「小墨:我那么大个哥呢？好好吃饭没？@夏以昼」,16s 刷新仍正确;截图 4 张保留 `/tmp/dl_s18b_shots/`(逐张上传未并发)。
+- 文档/红线:`S18_DONE.md` 群卡口径改为 0 diff(最终 diff 口径)、`findings_群聊.md §10` 同步;`docs/tasks/S18_AUDIT.md` 未动;server 0 diff;写端点零实弹;未 git commit;返工临时构建/脚本/日志已清理,保留证据截图与 `s18b_dsh.log`。

@@ -192,13 +192,15 @@ struct ChatMessage: Codable, Identifiable, Hashable {
     /// 群聊行发言角色 id 透传(私聊 nil)。
     var speakerId: String? { meta?.speaker }
 
-    /// 对齐后端 _CHAT_WHERE：聊天屏不显示 meet 行 / mode_evt 横幅 / “—— 意识同步…” 行。
+    /// 对齐后端 _CHAT_WHERE：聊天屏不显示 meet 行 / mode_evt 横幅 / “—— 意识同步…” 行；
+    /// 同时剔除长按本地删除的 seq(仅本地隐藏：缓存读写、轮询合并、重启后均不复活)。
     var isVisibleInChat: Bool {
         if let meta {
             if meta.mode == "meet" { return false }
             if meta.hasModeEvt { return false }
         }
         if content.hasPrefix("—— 意识同步") { return false }
+        if seq > 0, ChatDeleteStore.deletedSeqs(for: charId).contains(seq) { return false }
         return true
     }
 
@@ -680,6 +682,69 @@ enum ChatReadStore {
     static func unreadCount(charId: String, lastSeq: Int, defaults: UserDefaults = .standard) -> Int {
         guard let read = readSeq(for: charId, defaults: defaults) else { return 0 }
         return max(0, lastSeq - read)
+    }
+}
+
+// MARK: - 本地删除隐藏表(UserDefaults 键 dl_chat_deleted_seqs_<char_id>)
+
+/// 纯本地隐藏:长按删除仅记录被隐藏的消息 seq，不触碰服务器附件/消息；
+/// 所有 ingestion(初始/增量/缓存/群卡)按该表过滤，重新拉取或重启后不会复活。
+enum ChatDeleteStore {
+    static let keyPrefix = "dl_chat_deleted_seqs_"
+
+    static func storageKey(for charId: String) -> String {
+        keyPrefix + charId
+    }
+
+    /// 纯函数：JSON 串 → 隐藏 seq 集合。空/损坏/非整型容错为空；仅保留 seq > 0(乐观 pending 行不入表)。
+    static func decodeSeqs(_ raw: String?) -> Set<Int> {
+        guard let raw, let data = raw.data(using: .utf8),
+              let list = try? JSONDecoder().decode([Int].self, from: data) else {
+            return []
+        }
+        return Set(list.filter { $0 > 0 })
+    }
+
+    /// 纯函数：隐藏 seq 集合 → JSON 升序数组字符串(去重、过滤非正值)。
+    static func encodeSeqs(_ seqs: Set<Int>) -> String {
+        let sorted = seqs.filter { $0 > 0 }.sorted()
+        guard let data = try? JSONEncoder().encode(sorted),
+              let raw = String(data: data, encoding: .utf8) else {
+            return "[]"
+        }
+        return raw
+    }
+
+    /// 纯函数：向集合追加一个 seq(幂等；seq <= 0 表示未落库的乐观 pending 行，不持久)。
+    static func inserting(seq: Int, into seqs: Set<Int>) -> Set<Int> {
+        guard seq > 0 else { return seqs }
+        var next = seqs
+        next.insert(seq)
+        return next
+    }
+
+    /// 纯函数：按隐藏集合过滤消息(保留 seq <= 0 的本地乐观 pending 行)。
+    static func filtering(_ messages: [ChatMessage], deletedSeqs: Set<Int>) -> [ChatMessage] {
+        guard !deletedSeqs.isEmpty else { return messages }
+        return messages.filter { $0.seq <= 0 || !deletedSeqs.contains($0.seq) }
+    }
+
+    static func deletedSeqs(for charId: String, defaults: UserDefaults = .standard) -> Set<Int> {
+        decodeSeqs(defaults.string(forKey: storageKey(for: charId)))
+    }
+
+    /// 幂等写入隐藏表(已存在则不重复落盘)。
+    static func add(charId: String, seq: Int, defaults: UserDefaults = .standard) {
+        guard seq > 0 else { return }
+        let current = deletedSeqs(for: charId, defaults: defaults)
+        guard !current.contains(seq) else { return }
+        let next = inserting(seq: seq, into: current)
+        defaults.set(encodeSeqs(next), forKey: storageKey(for: charId))
+    }
+
+    /// 清空隐藏表(群重置 /new 成功后联动调用，历史从新开始)。
+    static func removeAll(charId: String, defaults: UserDefaults = .standard) {
+        defaults.removeObject(forKey: storageKey(for: charId))
     }
 }
 
