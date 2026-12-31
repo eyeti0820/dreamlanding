@@ -71,6 +71,60 @@ enum GroupChatDisplayLogic {
     }
 }
 
+/// 群聊文本气泡拆句(纯逻辑，无 SwiftUI 依赖，可抽段编译)。
+/// 规则：遇 `。！？`(含半角 `!?`) 断句；连续句末标点归前句；句末引号/括号跟随本句；
+/// 换行符天然分段；空段丢弃；无句末标点时保留整段。
+enum GroupSentenceSplit {
+    private static let sentenceTerminators: Set<Character> = ["。", "！", "？", "!", "?"]
+    private static let trailingClosers: Set<Character> = ["」", "』", "\"", "”", "’", "）", ")"]
+    private static let trimCharacters: CharacterSet = {
+        var set = CharacterSet.whitespacesAndNewlines
+        set.insert(charactersIn: "　")
+        return set
+    }()
+
+    static func split(_ raw: String) -> [String] {
+        let characters = Array(raw)
+        var segments: [String] = []
+        var current = ""
+        var index = 0
+
+        func flush() {
+            let trimmed = current.trimmingCharacters(in: trimCharacters)
+            if !trimmed.isEmpty {
+                segments.append(trimmed)
+            }
+            current = ""
+        }
+
+        while index < characters.count {
+            let character = characters[index]
+            if character.isNewline {
+                flush()
+                index += 1
+                continue
+            }
+            current.append(character)
+            index += 1
+            guard sentenceTerminators.contains(character) else { continue }
+
+            // 连续句末标点(!!! / ？！)与紧随其后的句末引号均归属本句。
+            while index < characters.count {
+                let next = characters[index]
+                if sentenceTerminators.contains(next) || trailingClosers.contains(next) {
+                    current.append(next)
+                    index += 1
+                } else {
+                    break
+                }
+            }
+            flush()
+        }
+        flush()
+        return segments
+    }
+}
+
 // MARK: - 群聊配色与卡片玻璃语言(浅奶油 + 薄荷绿；深浅色动态)
 
 private func groupDynamic(light: UInt32, dark: UInt32, lightAlpha: CGFloat = 1, darkAlpha: CGFloat = 1) -> Color {
@@ -1022,19 +1076,21 @@ struct GroupChatView: View {
 
     private var header: some View {
         ZStack {
-            HStack(spacing: 10) {
-                GroupCollageAvatar(size: 40)
-                VStack(alignment: .leading, spacing: 1) {
+            HStack(spacing: 8) {
+                GroupCollageAvatar(size: 34)
+                VStack(alignment: .leading, spacing: 0) {
                     Text("相亲相爱一家人")
                         .font(.headline)
                         .foregroundStyle(GroupPalette.inkPrimary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.82)
-                    Text(headerSubtitle)
-                        .font(.caption2.weight(.medium))
-                        .foregroundStyle(headerSubtitleIsTyping ? GroupPalette.accentText : GroupPalette.inkSecondary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
+                    if let typing = headerTypingText {
+                        Text(typing)
+                            .font(.caption2.weight(.medium))
+                            .foregroundStyle(GroupPalette.accentText)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
                 }
             }
             .padding(.horizontal, 60)
@@ -1081,7 +1137,7 @@ struct GroupChatView: View {
             }
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 6)
+        .padding(.vertical, 2)
         .background {
             ZStack {
                 Rectangle().fill(.ultraThinMaterial)
@@ -1099,15 +1155,8 @@ struct GroupChatView: View {
         }
     }
 
-    private var headerSubtitleIsTyping: Bool {
-        !vm.typingNames.isEmpty
-    }
-
-    private var headerSubtitle: String {
-        if let typing = GroupChatDisplayLogic.typingText(from: vm.typingNames) {
-            return typing
-        }
-        return "6 位成员"
+    private var headerTypingText: String? {
+        GroupChatDisplayLogic.typingText(from: vm.typingNames)
     }
 
     // MARK: 消息流
@@ -1393,14 +1442,6 @@ struct GroupChatView: View {
     private var mentionBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                GroupMentionChip(
-                    title: "全体",
-                    systemImage: "person.3.fill",
-                    accent: GroupPalette.accentText,
-                    identifier: "group-mention-all"
-                ) {
-                    composer.insertMention("全体")
-                }
                 ForEach(GroupChatMember.all) { member in
                     GroupMentionChip(
                         title: member.name,
@@ -1410,11 +1451,18 @@ struct GroupChatView: View {
                         composer.insertMention(member.name)
                     }
                 }
+                GroupMentionChip(
+                    title: "全体",
+                    systemImage: "person.3.fill",
+                    accent: GroupPalette.accentText,
+                    identifier: "group-mention-all"
+                ) {
+                    composer.insertMention("全体")
+                }
             }
             .padding(.horizontal, 12)
-            .padding(.vertical, 2)
         }
-        .frame(height: 48)
+        .frame(height: 44)
     }
 
     @ViewBuilder
@@ -1601,8 +1649,8 @@ struct GroupChatView: View {
             .accessibilityLabel(vm.sendPending ? "发送中" : "发送")
         }
         .padding(.horizontal, 12)
-        .padding(.top, 4)
-        .padding(.bottom, 8)
+        .padding(.top, 2)
+        .padding(.bottom, 4)
     }
 
     private func sendCurrentInput() {
@@ -1682,32 +1730,40 @@ private struct GroupMessageRow: View {
             )
         } else {
             let text = message.content.trimmingCharacters(in: .whitespacesAndNewlines)
-            Text(text.isEmpty ? "……" : text)
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(GroupPalette.userInk)
-                .lineSpacing(4)
-                .multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .background {
-                    let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    ZStack {
-                        shape.fill(GroupPalette.userBubble)
-                        shape.fill(
-                            LinearGradient(
-                                colors: [Color.white.opacity(0.34), Color.clear],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                        shape.strokeBorder(GroupPalette.userStroke, lineWidth: 0.8)
-                    }
+            // 语音/图片在各自分支；乐观 pending 行(seq<=0)整条不拆，避免发送中抖动。
+            let fallback = text.isEmpty ? "……" : text
+            let bubbles = message.seq <= 0 ? [fallback] : GroupMessageRow.sentences(fallback)
+            VStack(alignment: .trailing, spacing: 4) {
+                ForEach(Array(bubbles.enumerated()), id: \.offset) { _, segment in
+                    Text(segment)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(GroupPalette.userInk)
+                        .lineSpacing(4)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .background {
+                            let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            ZStack {
+                                shape.fill(GroupPalette.userBubble)
+                                shape.fill(
+                                    LinearGradient(
+                                        colors: [Color.white.opacity(0.34), Color.clear],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    )
+                                )
+                                shape.strokeBorder(GroupPalette.userStroke, lineWidth: 0.8)
+                            }
+                        }
+                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .shadow(color: GroupPalette.shadowAmbient, radius: 8, x: 0, y: 4)
+                        .shadow(color: GroupPalette.shadowContact, radius: 1.5, x: 0, y: 1)
+                        .frame(maxWidth: maxBubbleWidth, alignment: .trailing)
                 }
-                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .shadow(color: GroupPalette.shadowAmbient, radius: 8, x: 0, y: 4)
-                .shadow(color: GroupPalette.shadowContact, radius: 1.5, x: 0, y: 1)
-                .frame(maxWidth: maxBubbleWidth, alignment: .trailing)
+            }
+            .frame(maxWidth: maxBubbleWidth, alignment: .trailing)
         }
     }
 
@@ -1771,35 +1827,45 @@ private struct GroupMessageRow: View {
             let parts = MeetBubbleParser.parse(trimmed.isEmpty ? "……" : message.content)
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(Array(parts.enumerated()), id: \.offset) { index, part in
+                    // pending/非服务端行不拆；语音/图片已在上方分支排除。
+                    let sentences = message.seq <= 0 ? [part.text] : GroupMessageRow.sentences(part.text)
                     switch part.kind {
                     case .narration:
-                        Text(part.text)
-                            .font(.subheadline)
-                            .italic()
-                            .foregroundStyle(GroupPalette.narrationInk)
-                            .lineSpacing(5)
-                            .multilineTextAlignment(.leading)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 10)
-                            .groupGlass(cornerRadius: 16, fill: GroupPalette.narrationFill)
-                            .frame(maxWidth: maxBubbleWidth, alignment: .leading)
-                    case .say:
-                        GroupCrayonBubble(
-                            tone: member.tone,
-                            seed: GroupMessageRow.seed(seq: message.seq, index: index),
-                            cornerRadius: 16
-                        ) {
-                            Text(part.text)
-                                .font(.subheadline.weight(.medium))
-                                .foregroundStyle(member.tone.ink)
-                                .lineSpacing(4)
-                                .multilineTextAlignment(.leading)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 10)
+                        VStack(alignment: .leading, spacing: 4) {
+                            ForEach(Array(sentences.enumerated()), id: \.offset) { _, sentence in
+                                Text(sentence)
+                                    .font(.subheadline)
+                                    .italic()
+                                    .foregroundStyle(GroupPalette.narrationInk)
+                                    .lineSpacing(5)
+                                    .multilineTextAlignment(.leading)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 10)
+                                    .groupGlass(cornerRadius: 16, fill: GroupPalette.narrationFill)
+                                    .frame(maxWidth: maxBubbleWidth, alignment: .leading)
+                            }
                         }
-                        .frame(maxWidth: maxBubbleWidth, alignment: .leading)
+                    case .say:
+                        VStack(alignment: .leading, spacing: 4) {
+                            ForEach(Array(sentences.enumerated()), id: \.offset) { subIndex, sentence in
+                                GroupCrayonBubble(
+                                    tone: member.tone,
+                                    seed: GroupMessageRow.seed(seq: message.seq, index: index, subIndex: subIndex),
+                                    cornerRadius: 16
+                                ) {
+                                    Text(sentence)
+                                        .font(.subheadline.weight(.medium))
+                                        .foregroundStyle(member.tone.ink)
+                                        .lineSpacing(4)
+                                        .multilineTextAlignment(.leading)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                        .padding(.horizontal, 14)
+                                        .padding(.vertical, 10)
+                                }
+                                .frame(maxWidth: maxBubbleWidth, alignment: .leading)
+                            }
+                        }
                     }
                 }
             }
@@ -1902,8 +1968,16 @@ private struct GroupMessageRow: View {
         }
     }
 
-    private static func seed(seq: Int, index: Int) -> UInt64 {
-        UInt64(bitPattern: Int64(seq)) &* 0x9E3779B97F4A7C15 &+ UInt64(index + 1) &* 0x517CC1B727220A95
+    private static func sentences(_ text: String) -> [String] {
+        let segments = GroupSentenceSplit.split(text)
+        return segments.isEmpty ? ["……"] : segments
+    }
+
+    private static func seed(seq: Int, index: Int, subIndex: Int) -> UInt64 {
+        let base = UInt64(bitPattern: Int64(seq)) &* 0x9E3779B97F4A7C15
+        let order = (UInt64(UInt32(truncatingIfNeeded: index)) << 32)
+            | UInt64(UInt32(truncatingIfNeeded: subIndex))
+        return base &+ (order &+ 1) &* 0x517CC1B727220A95
     }
 }
 

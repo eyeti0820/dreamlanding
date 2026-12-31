@@ -162,3 +162,32 @@
 - 验证:标准 `OTHER_SWIFT_FLAGS='$(inherited) -disable-sandbox'` 增量构建(同 `/tmp/dl_dd_s18b`)exit 0 / BUILD SUCCEEDED / 0 error,改动文件 0 warning(warning 36 行基线);真实源码 `swiftc` 断言 31/31(含删 1688→群卡 digest 1687、删 1687→1686 预览推演、未过滤保存/重启/私聊同 seq/pending/reset)。
 - 模拟器真数据复核(iPhone 18 Pro iOS 27.3 浅色,保留真实容器):进群删最新真实消息 seq 1687 → 隐藏表 `[1687,1688]`、群缓存 10 条(1677-1686)、轮询 18s 不复活 → 返回聊天列表群卡预览由 1687「夏以昼：来了，我在呢…」回退到 1686「小墨:我那么大个哥呢？好好吃饭没？@夏以昼」,16s 刷新仍正确;截图 4 张保留 `/tmp/dl_s18b_shots/`(逐张上传未并发)。
 - 文档/红线:`S18_DONE.md` 群卡口径改为 0 diff(最终 diff 口径)、`findings_群聊.md §10` 同步;`docs/tasks/S18_AUDIT.md` 未动;server 0 diff;写端点零实弹;未 git commit;返工临时构建/脚本/日志已清理,保留证据截图与 `s18b_dsh.log`。
+
+## 2026-12-31 · S18 commit + S19 派单(含UI紧凑化)
+- S18_COMMIT=0a11839(审计8PASS+1FAIL返工回退群卡hunk后复验过);日志归档 /tmp/dl_s18_logs/;主人模拟器验收通过
+- S19 扩容:分气泡+顶栏去成员数保typing/全体芯片移末位/输入区紧凑;派单记录:
+
+## 2026-12-31 · S19 群聊文本气泡按句拆分 + 房间UI紧凑化 执行完成(DSH 执行,待独立审计)
+- 执行范围:W1-W7 全部完成;未 git commit;基线 HEAD=0a11839(工作区起始仅有 S19_TASK.md 与 progress 派单变更)
+- 交付物:
+  - 改 `ios/DreamLanding/Views/GroupChatView.swift`(+156/-82,净+74):顶部纯逻辑 `GroupSentenceSplit`(遇 `。！？`/半角 `!?` 断句;连续标点归前句;句末引号 `」』"”’` 与 `）)` 跟随;`Character.isNewline` 分段;空段丢弃);`.say/.narration` 与 userRow 文本按句拆多泡垂直堆叠(spacing 4,part 间 8,头像/昵称/时间戳/contextMenu 仅一次);`seed(seq:index:subIndex:)` 防纹理复用;`seq<=0` pending 与图片/语音不拆;顶栏去「6 位成员」保留条件 typing 副标题(空闲无副标题无空位)、头像 40→34、纵向 padding 6→2(顶栏高 48pt);@芯片行 全体移末位、行高 48→44、`group-mention-*` identifier 不变;输入区 top 4→2/bottom 8→4(底部 chrome 104→94pt,按钮仍 44×44)
+  - 新 `docs/tasks/S19_DONE.md`;回写 `findings_群聊.md §11` + 本文件 + `task_plan_群聊.md`;无新源码文件,pbxproj 未动
+- W1-W7 勾选:
+  - [x] W1 GroupSentenceSplit 纯函数(顶部纯逻辑区,无 SwiftUI 依赖,可抽段编译)
+  - [x] W2 assistant `.say/.narration` 按句拆泡 + subIndex seed;样式/头像/昵称/时间戳/contextMenu 保持
+  - [x] W3 小墨 userRow 文本同款拆泡;pending `seq<=0`、图片、语音不拆
+  - [x] W4 顶栏/芯片/输入区紧凑化(impeccable craft-floor 走查;触控目标≥44pt;配色材质未改)
+  - [x] W5 标准 flag clean build 0 error / warning 36 行基线 / GroupChatView 0 warning;独立 swiftc 断言 53/53;展开含 `MeetBubbleParser` 与 mention 回归
+  - [x] W6 iPhone 18 Pro iOS 27.3 浅色真实群历史验收(可见 1677-1686,只读):1678/1679/1684/1685 各拆 2 泡、1686 小墨拆 3 泡、1680(`....`)保持 1 泡;顶栏/芯片行/输入区 AX 实测;浅色截图 3 张逐张上传未并发
+  - [x] W7 文档回写 + 临时物清理(仅保留 `/tmp/dl_s19_shots/` 3 张截图)
+- 验证数据:
+  - 构建:`OTHER_SWIFT_FLAGS='$(inherited) -disable-sandbox'` clean build(derivedData `/tmp/dl_dd_s19`)exit 0 / BUILD SUCCEEDED / 0 error;warning 36 行同基线(`PickupCodeParser` 6 / `ShiftOCRParser` 6 / `SignalCollector` 4 / `SettingsView` 2 ×双架构+诊断);`GroupChatView.swift` 0 warning
+  - 断言:`/tmp/dl_s19_test/main.swift` + 真实服务/模型源码 `swiftc`,`CFFIXED_USER_HOME` 隔离 → **`S19_ASSERTIONS passed=53 failed=0`**;覆盖断句/连续标点/引号/括号/换行/全角空格/空段/省略号/小数点/拼接保真 + `MeetBubbleParser` 组合 + `typingText`/`insertMention`/时间胶囊/水位
+  - 模拟器布局实测:顶栏 48pt(返回/重置 44×44 `y=64..108`,标题 y75.83,消息区 y110);芯片行 y746..790 高 44(顺序 xiazhou→shenxinghui→lishen→qiyu→qinche→all;静止全体 x373 部分可见,右拖到 x315.67..390 完整);输入行 y792..836(photo/send 44×44),底部 padding 4 + 安全区 34
+- 截图:`/tmp/dl_s19_shots/01_group_split_bottom_light.png`(底部分泡+紧凑输入区/顶栏)、`02_group_assistant_split_light.png`(顶部真实历史 1678/1679 拆泡+1680 未拆)、`03_group_chips_all_last_light.png`(芯片行滚动后 沈星回/黎深/祁煜/秦彻/全体,全体末位)
+- 红线自查:源码仅 `GroupChatView.swift`;`server/`/`MeetView.swift`/`ChatService.swift`(含 `MeetBubbleParser`)/`ContentView`/`HomeView`/`DreamLandingApp`/`SyncScheduler`/`NotificationCoordinator`/`NotificationService`/`ChatView`/`project.pbxproj` 0 diff;无新源码文件;图片/语音/pending 不拆;写端点零实弹(仅导航/滚动/横向拖芯片,未发新消息/未上传/未重置);未 git commit;临时 `/tmp/dl_dd_s19`、`/tmp/dl_s19_test`、`/tmp/dl_s19_build*.log`、`/tmp/dl_s19_tree.json` 已清理
+- 观察项:「全体」静止时在横向滚动行末位部分露边(右滑完整);真实历史暂无括号旁白/图片/语音行,由断言+代码覆盖;typing 状态本会话未遇真实事件,条件分支由代码+`typingText` 断言覆盖
+
+## 2026-12-31 · S19 审计+commit
+- S19 审计 7/7 PASS 零阻塞(51条独立断言+真数据AX复核1678/1679/1684/1685各2泡、1686拆3泡、1680不拆;种子19264组合无碰撞;顶栏48pt/全体末位/底部94pt实测一致);观察项:全体静止露边需横滑、typing无实拍事件(代码+AX验证)、实现方53断言已清但审计51条全类覆盖、任务书MeetBubbleParser位置笔误已在本次commit修正
+- 日志归档 /tmp/dl_s19_logs/;截图 /tmp/dl_s19_shots/ 3张
