@@ -264,6 +264,7 @@ struct ChatListView: View {
             ChatPalette.listBackground.ignoresSafeArea()
             VStack(spacing: 0) {
                 header
+                groupSection
                 content
             }
         }
@@ -327,6 +328,15 @@ struct ChatListView: View {
         if !model.loadFailed {
             router.consumeChatOpenRequest(request.id)
         }
+    }
+
+    /// S16: 置顶群聊卡片(固定 section；不参与既有私聊角色行逻辑；未读/通知聚合留 S17)。
+    private var groupSection: some View {
+        GroupChatCardSection()
+            .padding(.horizontal, 12)
+            .padding(.top, 10)
+            .padding(.bottom, 8)
+            .background(ChatPalette.listBackground)
     }
 
     private var header: some View {

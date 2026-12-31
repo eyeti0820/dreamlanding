@@ -68,15 +68,17 @@ struct ChatMessageMeta: Codable, Hashable {
     let src: String?
     /// 群聊 assistant 行的发言角色 id(私聊无此字段 → nil；旧缓存 JSON 无 speaker 也解码为 nil)。
     let speaker: String?
+    /// 群聊 /new 重置行标记:后端写 role=assistant + meta.system=true(私聊无此字段 → nil)。
+    let system: Bool?
 
     enum CodingKeys: String, CodingKey {
-        case error, vision, dur, mode, speaker, src
+        case error, vision, dur, mode, speaker, src, system
         case modeEvt = "mode_evt"
     }
 
     init(error: String? = nil, vision: String? = nil, dur: Double? = nil,
          mode: String? = nil, hasModeEvt: Bool = false, src: String? = nil,
-         speaker: String? = nil) {
+         speaker: String? = nil, system: Bool? = nil) {
         self.error = error
         self.vision = vision
         self.dur = dur
@@ -84,6 +86,7 @@ struct ChatMessageMeta: Codable, Hashable {
         self.hasModeEvt = hasModeEvt
         self.src = src
         self.speaker = speaker
+        self.system = system
     }
 
     init(from decoder: Decoder) throws {
@@ -107,6 +110,7 @@ struct ChatMessageMeta: Codable, Hashable {
         mode = try? box.decode(String.self, forKey: .mode)
         src = try? box.decode(String.self, forKey: .src)
         speaker = try? box.decode(String.self, forKey: .speaker)
+        system = ChatDecode.bool(box, .system)
         if box.contains(.modeEvt) {
             hasModeEvt = (try? box.decodeNil(forKey: .modeEvt)) != true
         } else {
@@ -124,6 +128,7 @@ struct ChatMessageMeta: Codable, Hashable {
         if hasModeEvt { try box.encode(true, forKey: .modeEvt) }
         try box.encodeIfPresent(src, forKey: .src)
         try box.encodeIfPresent(speaker, forKey: .speaker)
+        try box.encodeIfPresent(system, forKey: .system)
     }
 }
 
@@ -180,7 +185,8 @@ struct ChatMessage: Codable, Identifiable, Hashable {
     var id: Int { seq }
     var isUser: Bool { role == "user" }
     var isAssistant: Bool { role == "assistant" }
-    var isSystem: Bool { role == "system" || kind == "system" }
+    /// 系统行:role/kind=system 或群聊 /new 重置行的 meta.system=true(对齐 web groupIsSystem)。
+    var isSystem: Bool { role == "system" || kind == "system" || meta?.system == true }
     var isImage: Bool { kind == "image_in" || kind == "image_out" }
     var isVoice: Bool { kind == "voice" }
     /// 群聊行发言角色 id 透传(私聊 nil)。
