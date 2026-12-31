@@ -129,3 +129,13 @@ xcodebuild -project ios/DreamLanding.xcodeproj -scheme DreamLanding \
 - **模拟器自动化备忘(本机)**:`ios_sim_boot` 仍因 PATH 无 node 失败(serve-sim code 127);用缓存 AXe 二进制(`~/Library/Caches/dsh-ios/bin/axe/1.8.0/axe`)的 `tap`/`drag --steps`/`describe-ui` + `xcrun simctl io screenshot` 完成导航/滚动/取值;`ios_sim_find_text`/`ios_sim_ui_tree` 仍可用。`axe swipe` 对 SwiftUI 纵向滚动距离偏小/不稳,`axe drag` 多步更可靠;`describe-ui` 可直接拿到 AXUniqueId(AXe 字段为 `AXUniqueId`,非 `identifier`)与精确 frame 供布局对比。
 - **真数据验收(只读)**:保留 S18 后真实容器(`dl_chat_deleted_seqs_group="[1687,1688]"`,可见真实群消息 1677-1686 共 10 条);浅色安装新构建后实拍:1678/1679/1684/1685 各拆 2 泡,1686 小墨拆 3 泡(`我那么大个哥呢？`/`好好吃饭没？`/`@夏以昼`),1680 含 `....` 无句末标点保持 1 泡;无写端点调用、未发新消息。真实历史暂无括号旁白/图片/语音行,这些路径由断言+代码走查覆盖。
 - **文档/红线**:仅改 `GroupChatView.swift`(+156/-82,样式块缩进重排计入);`server/`/`MeetView`/`ChatService`(含 `MeetBubbleParser`)/`ContentView`/`HomeView`/`DreamLandingApp`/`SyncScheduler`/`NotificationCoordinator`/`NotificationService`/`ChatView`/`pbxproj` 0 diff;构建标准 flag `OTHER_SWIFT_FLAGS='$(inherited) -disable-sandbox'` clean build 0 error、warning 36 行基线、改动文件 0 warning;独立 `swiftc` 断言 53/53;pending 守卫后复跑通过;截图 3 张保留 `/tmp/dl_s19_shots/01..03_*.png`;未 commit。
+
+
+## 12. S20 执行新发现(2027-01-01, 群聊UI对齐家园网页 + 底栏磨玻璃)
+
+- **网页→iOS 字号换算定论**: 家园群聊网页 `viewport=device-width,initial-scale=1` → 手机上 CSS px 与 iOS pt 严格 1:1,直接抄值(气泡 15.5pt/500、名字卡 12pt、芯片 12pt);电脑上显大=浏览器窗口宽,不是字号大。App 此前显大的真凶=SwiftUI 语义字体(.body/.subheadline 等)随 Dynamic Type 放大,S20 全换 `Font.system(size:)` 固定字号。
+- **磨玻璃底栏调法**: bottomChrome 本就垫 ultraThinMaterial,但被 0.72 米白 bottomBarFill 闷死;要透色=fill 压低(0.45 视觉仍偏实,0.30 才见"色晕"),chip/input 保持高 α 实白胶囊浮层,层级单调(底 0.30 < 输入 0.66 < 芯片 0.74)防浑浊;材质磨砂只能透"色晕",形状轮廓透不出(blur 本质),验证透形需滚动内容经过。
+- **DSH 构建坑(模拟器版)**: DSH 自带 xcodebuild 模板无 -destination → 产物落 Debug-iphoneos,`simctl install` 报"无法在 iOS Simulator 上安装";模拟器版须显式 `-destination 'generic/platform=iOS Simulator'`(S20 任务书已带,S20.1 沿用 dl_s201_sim 增量)。
+- **模拟器 App 配置注入**: `xcrun simctl spawn <UDID> defaults write group.com.example.dreamlanding dl_server_url/dl_bearer_token`(App Group=UserDefaults suiteName);token 从 server/config.json 直读进 subprocess 参数,不经 stdout;深链 `xcrun simctl openurl <UDID> 'dreamlanding://chat?char_id=group'` 直进群房省手动导航。
+- **DSH 派单姿势(本机)**: `cd 项目根 && nohup ~/.local/bin/dsh --profile headless "短 prompt 指向任务书" > log 2>&1 &`;DSH 自动发现 ~/.dsh/skills/(impeccable 等);log 尾部 "[Timeout Error]" 常为 GA 侧 code_run 超时假阳性,验 `ps <PID>` 才作数。
+- **vision 审 UI 分寸**: vision 建议与主人措辞冲突时以主人为准("稍微"磨玻璃→不追加强透视,不过度工程);vision 对比度/层级判断可信,透形类诉求需滚动后复验。

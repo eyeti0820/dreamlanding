@@ -191,3 +191,16 @@
 ## 2026-12-31 · S19 审计+commit
 - S19 审计 7/7 PASS 零阻塞(51条独立断言+真数据AX复核1678/1679/1684/1685各2泡、1686拆3泡、1680不拆;种子19264组合无碰撞;顶栏48pt/全体末位/底部94pt实测一致);观察项:全体静止露边需横滑、typing无实拍事件(代码+AX验证)、实现方53断言已清但审计51条全类覆盖、任务书MeetBubbleParser位置笔误已在本次commit修正
 - 日志归档 /tmp/dl_s19_logs/;截图 /tmp/dl_s19_shots/ 3张
+
+
+## 2027-01-01 · S20+S20.1 群聊UI对齐家园网页端(字号/质感/间距)+底栏磨玻璃 执行完成(审计PASS,模拟器验收✓,commit)
+
+- 触发: 主人反馈群聊App观感与家园网页端不一致(气泡字号/名字标签/快捷芯片/群卡位置),追加验收反馈(底栏磨玻璃透绿+间距放宽)
+- [x] S20 规划(GA): 下抓家园网页 Chat/web/index.html 群聊 CSS 实测值(气泡 15.5px/500、名字卡 12px、芯片 12px、行高 1.52);viewport=device-width,initial-scale=1 → CSS px 与 iOS pt 1:1 直换算;任务书 /tmp/dl_s20_task.md(12 项)
+- [x] S20 执行(DSH): 12 项全落地(+166/-83,仅 GroupChatView.swift+HomeView.swift;BUILD SUCCEEDED 0 error,warning 36 基线不增)
+- [x] S20 独立审计(全新子 agent 只读,重查 diff+重建构建): **PASS**(A1-A10/B1-B2 全✓,0 阻断;6 条非阻断观察:换角色间距可调 16/暗色圆点对比度/范围外残留动态字号)
+- [x] S20.1(主人验收两连改): DSH 挂 impeccable skill 一轮(bottomBarFill 0.72→0.45、inputFill 0.84→0.66、间距 16/8、placeholder 加深保 4.5:1)+ GA 补刀(bottomBarFill→0.30/dark 0.50、同角色间距 8→10)
+- [x] 模拟器验收: iPhone 18 Pro(0403C1A2)装 dl_s201_sim 产物 + App Group 配置注入(group.com.example.dreamlanding 域 dl_server_url/dl_bearer_token,token 未落对话)+ 深链 dreamlanding://chat?char_id=group 直进群房;vision 两轮(首轮透色弱→补刀 0.30→复验✓:草地绿渗色/层级分明/间距适中不挤);主人终验通过
+- [x] 文档回写 + commit + push + 过程残留清理
+- 验证数据: 最终 git diff +172/-88(GroupChatView +144/-80 级别,HomeView 28);构建 0 error/0 新 warning;iOS 27.3 模拟器真机渲染验收
+- 红线自查: 源码仅两 swift 文件;server/ 零触碰;写端点零实弹(仅深链查看);App 服务器 token 从 server/config.json 直读进注入命令,不打印不落盘

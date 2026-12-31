@@ -78,13 +78,13 @@ struct HomeView: View {
                         configBanner
                     }
 
+                    groupChatBentoCard
+
                     heroBentoCard
 
                     companionNoteCard
 
                     bentoQuickRow
-
-                    groupChatBentoCard
 
                     todoPeriodRow
 
@@ -555,19 +555,13 @@ struct HomeView: View {
     private var groupChatBentoCard: some View {
         NavigationLink(value: HomeRoute.groupChat) {
             HStack(spacing: 12) {
-                GroupCollageAvatar(size: 48)
+                GroupCollageAvatar(size: 40)
 
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("相亲相爱一家人")
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(DreamTheme.bentoInkText)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.85)
-                    Text("和五个角色一起聊天")
-                        .font(.caption2)
-                        .foregroundStyle(DreamTheme.bentoInkText.opacity(0.72))
-                        .lineLimit(1)
-                }
+                Text("相亲相爱一家人")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(DreamTheme.bentoInkText)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
 
                 Spacer(minLength: 8)
 
@@ -582,10 +576,10 @@ struct HomeView: View {
                     .foregroundStyle(DreamTheme.bentoInkText.opacity(0.42))
             }
             .padding(.horizontal, 14)
-            .padding(.vertical, 13)
+            .padding(.vertical, 9)
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .homeCard(color: DreamTheme.bentoMint, cornerRadius: 24)
+            .homeCard(color: DreamTheme.bentoPink, cornerRadius: 24)
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("home-group-chat")
@@ -597,7 +591,7 @@ struct HomeView: View {
         if groupUnread > 0 {
             return "相亲相爱一家人，\(groupUnread) 条未读"
         }
-        return "相亲相爱一家人，和五个角色一起聊天"
+        return "相亲相爱一家人"
     }
 
     private func refreshGroupBadge() {

@@ -154,7 +154,8 @@ enum GroupPalette {
 
     static let inkPrimary = groupDynamic(light: 0x242720, dark: 0xF1F0E7)
     static let inkSecondary = groupDynamic(light: 0x5F6A61, dark: 0xB3BEB5)
-    static let placeholderText = groupDynamic(light: 0x6A746B, dark: 0x9AA89E)
+    // light 比原 0x6A746B 略深一档：玻璃底栏/输入框降不透明度后，占位文案仍保证 ≥4.5:1
+    static let placeholderText = groupDynamic(light: 0x5E685F, dark: 0x9AA89E)
 
     static let accentText = groupDynamic(light: 0x2E6B52, dark: 0x9BD4B6)
     static let accentFill = groupDynamic(light: 0x2E6B52, dark: 0x7CC4A1)
@@ -175,21 +176,30 @@ enum GroupPalette {
         dark: UIColor(white: 1, alpha: 0.08)
     )
     static let bottomBarFill = groupDynamic(
-        light: UIColor(red: 0xFB / 255, green: 0xF8 / 255, blue: 0xF0 / 255, alpha: 0.72),
-        dark: UIColor(red: 0x18 / 255, green: 0x20 / 255, blue: 0x1C / 255, alpha: 0.78)
+        light: UIColor(red: 0xFB / 255, green: 0xF8 / 255, blue: 0xF0 / 255, alpha: 0.30),
+        dark: UIColor(red: 0x18 / 255, green: 0x20 / 255, blue: 0x1C / 255, alpha: 0.50)
     )
     static let inputFill = groupDynamic(
-        light: UIColor(white: 1, alpha: 0.84),
-        dark: UIColor(red: 0x1E / 255, green: 0x28 / 255, blue: 0x22 / 255, alpha: 0.90)
+        light: UIColor(white: 1, alpha: 0.66),
+        dark: UIColor(red: 0x1E / 255, green: 0x28 / 255, blue: 0x22 / 255, alpha: 0.70)
     )
     static let chipFill = groupDynamic(
-        light: UIColor(white: 1, alpha: 0.70),
+        light: UIColor(white: 1, alpha: 0.74),
         dark: UIColor(white: 1, alpha: 0.10)
     )
     static let chipStroke = groupDynamic(
-        light: UIColor(white: 0.20, alpha: 0.10),
+        light: UIColor(red: 94 / 255, green: 124 / 255, blue: 106 / 255, alpha: 0.24),
+        dark: UIColor(red: 124 / 255, green: 164 / 255, blue: 140 / 255, alpha: 0.32)
+    )
+    static let nameTagFill = groupDynamic(
+        light: UIColor(white: 1, alpha: 0.56),
         dark: UIColor(white: 1, alpha: 0.12)
     )
+    static let nameTagBorder = groupDynamic(
+        light: UIColor(white: 1, alpha: 0.68),
+        dark: UIColor(white: 1, alpha: 0.18)
+    )
+    static let nameTagInk = groupDynamic(light: 0x4A4239, dark: 0xE3DDD2)
     static let hairline = groupDynamic(
         light: UIColor(white: 0.20, alpha: 0.10),
         dark: UIColor(white: 1, alpha: 0.10)
@@ -245,6 +255,7 @@ enum GroupPalette {
         dark: UIColor(white: 1, alpha: 0.12)
     )
     static let timeText = groupDynamic(light: 0x5F6A61, dark: 0x9AA89E)
+    static let typingInk = groupDynamic(light: 0x6A6156, dark: 0xB8B0A4)
     static let badgeRed = Color(red: 0.980, green: 0.318, blue: 0.318) // #FA5151 对齐私聊行未读红点
     static let toastFill = Color.black.opacity(0.78)
 
@@ -260,6 +271,10 @@ enum GroupPalette {
 private struct GroupGlassCardModifier: ViewModifier {
     var cornerRadius: CGFloat = 18
     var fill: Color = GroupPalette.glassFill
+    var ambientRadius: CGFloat = 10
+    var ambientY: CGFloat = 5
+    var contactRadius: CGFloat = 1.8
+    var contactY: CGFloat = 1
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
@@ -278,8 +293,8 @@ private struct GroupGlassCardModifier: ViewModifier {
                 }
             }
             .clipShape(shape)
-            .shadow(color: GroupPalette.shadowAmbient, radius: 10, x: 0, y: 5)
-            .shadow(color: GroupPalette.shadowContact, radius: 1.8, x: 0, y: 1)
+            .shadow(color: GroupPalette.shadowAmbient, radius: ambientRadius, x: 0, y: ambientY)
+            .shadow(color: GroupPalette.shadowContact, radius: contactRadius, x: 0, y: contactY)
     }
 }
 
@@ -309,8 +324,24 @@ private struct GroupGlassChromeModifier<S: Shape>: ViewModifier {
 }
 
 private extension View {
-    func groupGlass(cornerRadius: CGFloat = 18, fill: Color = GroupPalette.glassFill) -> some View {
-        modifier(GroupGlassCardModifier(cornerRadius: cornerRadius, fill: fill))
+    func groupGlass(
+        cornerRadius: CGFloat = 18,
+        fill: Color = GroupPalette.glassFill,
+        ambientRadius: CGFloat = 10,
+        ambientY: CGFloat = 5,
+        contactRadius: CGFloat = 1.8,
+        contactY: CGFloat = 1
+    ) -> some View {
+        modifier(
+            GroupGlassCardModifier(
+                cornerRadius: cornerRadius,
+                fill: fill,
+                ambientRadius: ambientRadius,
+                ambientY: ambientY,
+                contactRadius: contactRadius,
+                contactY: contactY
+            )
+        )
     }
 
     func groupGlassChrome<S: Shape>(_ shape: S, fill: Color = GroupPalette.glassChromeFill) -> some View {
@@ -1080,13 +1111,14 @@ struct GroupChatView: View {
                 GroupCollageAvatar(size: 34)
                 VStack(alignment: .leading, spacing: 0) {
                     Text("相亲相爱一家人")
-                        .font(.headline)
+                        .font(.system(size: 15.5, weight: .semibold))
+                        .tracking(0.3)
                         .foregroundStyle(GroupPalette.inkPrimary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.82)
                     if let typing = headerTypingText {
                         Text(typing)
-                            .font(.caption2.weight(.medium))
+                            .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(GroupPalette.accentText)
                             .lineLimit(1)
                             .truncationMode(.tail)
@@ -1168,12 +1200,13 @@ struct GroupChatView: View {
                     ScrollView {
                         LazyVStack(spacing: 0) {
                             ForEach(Array(vm.messages.enumerated()), id: \.element.id) { index, message in
+                                let showsTimePill = GroupChatDisplayLogic.shouldShowTimePill(
+                                    index: index,
+                                    currentTs: message.ts,
+                                    previousTs: index > 0 ? vm.messages[index - 1].ts : nil
+                                )
                                 VStack(spacing: 0) {
-                                    if GroupChatDisplayLogic.shouldShowTimePill(
-                                        index: index,
-                                        currentTs: message.ts,
-                                        previousTs: index > 0 ? vm.messages[index - 1].ts : nil
-                                    ) {
+                                    if showsTimePill {
                                         GroupTimePill(text: ChatTime.messageTime(from: message.ts))
                                     }
 
@@ -1194,6 +1227,14 @@ struct GroupChatView: View {
                                             onRequestDelete: { target in
                                                 deleteTarget = target
                                             }
+                                        )
+                                        .padding(
+                                            .top,
+                                            messageTopPadding(
+                                                index: index,
+                                                message: message,
+                                                showsTimePill: showsTimePill
+                                            )
                                         )
                                     }
                                 }
@@ -1367,6 +1408,16 @@ struct GroupChatView: View {
             .groupGlass(cornerRadius: 22)
     }
 
+    /// A6: 换角色/换边行距 16，同角色连续分泡 10；时间胶囊与系统胶囊自带上下 12 留白。
+    private func messageTopPadding(index: Int, message: ChatMessage, showsTimePill: Bool) -> CGFloat {
+        if showsTimePill || message.isSystem { return 0 }
+        guard index > 0 else { return 16 }
+        let previous = vm.messages[index - 1]
+        if previous.isSystem { return 0 }
+        let sameSpeaker = previous.isUser == message.isUser && previous.speakerId == message.speakerId
+        return sameSpeaker ? 10 : 16
+    }
+
     private func maxBubbleWidth(for width: CGFloat) -> CGFloat {
         let contentWidth = max(180, width - 24)
         let available = max(120, contentWidth - 42) // 头像 34 + 间距 8
@@ -1461,8 +1512,9 @@ struct GroupChatView: View {
                 }
             }
             .padding(.horizontal, 12)
+            .padding(.vertical, 2)
         }
-        .frame(height: 44)
+        .frame(height: 36)
     }
 
     @ViewBuilder
@@ -1663,6 +1715,39 @@ struct GroupChatView: View {
 
 // MARK: - 消息行与气泡(MeetView 气泡口径 + 浅奶油薄荷卡片)
 
+/// A4/A5: 名字小标签(对齐网页 g-name：12/600、半透明白+毛玻璃、白细边、6pt tone 圆点)。
+private struct GroupNameTag: View {
+    let name: String
+    let tone: MeetCharacterTone
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Circle()
+                .fill(tone.deep)
+                .frame(width: 6, height: 6)
+            Text(name)
+                .font(.system(size: 12, weight: .semibold))
+                .tracking(0.2)
+                .foregroundStyle(GroupPalette.nameTagInk)
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 4)
+        .background {
+            ZStack {
+                Capsule().fill(.ultraThinMaterial)
+                Capsule().fill(GroupPalette.nameTagFill)
+            }
+        }
+        .clipShape(Capsule())
+        .overlay(
+            Capsule().strokeBorder(GroupPalette.nameTagBorder, lineWidth: 0.65)
+        )
+        .shadow(color: GroupPalette.shadowContact, radius: 1, x: 0, y: 0.8)
+        .accessibilityLabel(name)
+    }
+}
+
 private struct GroupMessageRow: View {
     let message: ChatMessage
     let maxBubbleWidth: CGFloat
@@ -1694,7 +1779,6 @@ private struct GroupMessageRow: View {
                 assistantRow
             }
         }
-        .padding(.vertical, 6)
         .modifier(GroupFreshArrival(fresh: isFresh))
     }
 
@@ -1702,8 +1786,11 @@ private struct GroupMessageRow: View {
 
     private var userRow: some View {
         HStack(alignment: .top, spacing: 8) {
-            userContent
-                .contextMenu { deleteMenu }
+            VStack(alignment: .trailing, spacing: 5) {
+                GroupNameTag(name: GroupChatMember.user.name, tone: GroupChatMember.user.tone)
+                userContent
+                    .contextMenu { deleteMenu }
+            }
             GroupAvatarTile(
                 avatarPath: GroupChatMember.user.avatarPath,
                 name: GroupChatMember.user.name,
@@ -1733,12 +1820,13 @@ private struct GroupMessageRow: View {
             // 语音/图片在各自分支；乐观 pending 行(seq<=0)整条不拆，避免发送中抖动。
             let fallback = text.isEmpty ? "……" : text
             let bubbles = message.seq <= 0 ? [fallback] : GroupMessageRow.sentences(fallback)
-            VStack(alignment: .trailing, spacing: 4) {
+            VStack(alignment: .trailing, spacing: 6) {
                 ForEach(Array(bubbles.enumerated()), id: \.offset) { _, segment in
                     Text(segment)
-                        .font(.subheadline.weight(.medium))
+                        .font(.system(size: 15.5, weight: .medium))
+                        .tracking(0.15)
                         .foregroundStyle(GroupPalette.userInk)
-                        .lineSpacing(4)
+                        .lineSpacing(5)
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 14)
@@ -1758,7 +1846,7 @@ private struct GroupMessageRow: View {
                             }
                         }
                         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                        .shadow(color: GroupPalette.shadowAmbient, radius: 8, x: 0, y: 4)
+                        .shadow(color: GroupPalette.shadowAmbient, radius: 6, x: 0, y: 4)
                         .shadow(color: GroupPalette.shadowContact, radius: 1.5, x: 0, y: 1)
                         .frame(maxWidth: maxBubbleWidth, alignment: .trailing)
                 }
@@ -1778,7 +1866,7 @@ private struct GroupMessageRow: View {
                 size: 34,
                 cornerRadius: 11
             )
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 5) {
                 nameTag
                 assistantContent
             }
@@ -1788,25 +1876,7 @@ private struct GroupMessageRow: View {
     }
 
     private var nameTag: some View {
-        HStack(spacing: 5) {
-            Circle()
-                .fill(member.tone.accent)
-                .frame(width: 6, height: 6)
-            Text(member.name)
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(member.tone.ink)
-                .lineLimit(1)
-        }
-        .padding(.horizontal, 9)
-        .padding(.vertical, 4)
-        .background(
-            Capsule().fill(member.tone.surface.opacity(0.92))
-        )
-        .overlay(
-            Capsule().strokeBorder(member.tone.deep.opacity(0.30), lineWidth: 0.6)
-        )
-        .shadow(color: GroupPalette.shadowContact, radius: 1.2, x: 0, y: 0.8)
-        .accessibilityLabel(member.name)
+        GroupNameTag(name: member.name, tone: member.tone)
     }
 
     @ViewBuilder
@@ -1825,16 +1895,17 @@ private struct GroupMessageRow: View {
         } else {
             let trimmed = message.content.trimmingCharacters(in: .whitespacesAndNewlines)
             let parts = MeetBubbleParser.parse(trimmed.isEmpty ? "……" : message.content)
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 6) {
                 ForEach(Array(parts.enumerated()), id: \.offset) { index, part in
                     // pending/非服务端行不拆；语音/图片已在上方分支排除。
                     let sentences = message.seq <= 0 ? [part.text] : GroupMessageRow.sentences(part.text)
                     switch part.kind {
                     case .narration:
-                        VStack(alignment: .leading, spacing: 4) {
+                        VStack(alignment: .leading, spacing: 6) {
                             ForEach(Array(sentences.enumerated()), id: \.offset) { _, sentence in
                                 Text(sentence)
-                                    .font(.subheadline)
+                                    .font(.system(size: 15, weight: .medium))
+                                    .tracking(0.15)
                                     .italic()
                                     .foregroundStyle(GroupPalette.narrationInk)
                                     .lineSpacing(5)
@@ -1842,12 +1913,19 @@ private struct GroupMessageRow: View {
                                     .fixedSize(horizontal: false, vertical: true)
                                     .padding(.horizontal, 14)
                                     .padding(.vertical, 10)
-                                    .groupGlass(cornerRadius: 16, fill: GroupPalette.narrationFill)
+                                    .groupGlass(
+                                        cornerRadius: 16,
+                                        fill: GroupPalette.narrationFill,
+                                        ambientRadius: 6,
+                                        ambientY: 4,
+                                        contactRadius: 1.5,
+                                        contactY: 1
+                                    )
                                     .frame(maxWidth: maxBubbleWidth, alignment: .leading)
                             }
                         }
                     case .say:
-                        VStack(alignment: .leading, spacing: 4) {
+                        VStack(alignment: .leading, spacing: 6) {
                             ForEach(Array(sentences.enumerated()), id: \.offset) { subIndex, sentence in
                                 GroupCrayonBubble(
                                     tone: member.tone,
@@ -1855,9 +1933,10 @@ private struct GroupMessageRow: View {
                                     cornerRadius: 16
                                 ) {
                                     Text(sentence)
-                                        .font(.subheadline.weight(.medium))
+                                        .font(.system(size: 15.5, weight: .medium))
+                                        .tracking(0.15)
                                         .foregroundStyle(member.tone.ink)
-                                        .lineSpacing(4)
+                                        .lineSpacing(5)
                                         .multilineTextAlignment(.leading)
                                         .fixedSize(horizontal: false, vertical: true)
                                         .padding(.horizontal, 14)
@@ -1892,8 +1971,8 @@ private struct GroupMessageRow: View {
                                     RoundedRectangle(cornerRadius: 16, style: .continuous)
                                         .strokeBorder(Color.white.opacity(0.45), lineWidth: 0.8)
                                 )
-                                .shadow(color: GroupPalette.shadowAmbient, radius: 9, x: 0, y: 4)
-                                .shadow(color: GroupPalette.shadowContact, radius: 1.8, x: 0, y: 1)
+                                .shadow(color: GroupPalette.shadowAmbient, radius: 6, x: 0, y: 4)
+                                .shadow(color: GroupPalette.shadowContact, radius: 1.5, x: 0, y: 1)
                         } else {
                             imagePlaceholder()
                         }
@@ -1927,6 +2006,8 @@ private struct GroupMessageRow: View {
                 .foregroundStyle(GroupPalette.inkSecondary)
         }
         .frame(width: 140, height: 140)
+        .shadow(color: GroupPalette.shadowAmbient, radius: 6, x: 0, y: 4)
+        .shadow(color: GroupPalette.shadowContact, radius: 1.5, x: 0, y: 1)
     }
 
     @ViewBuilder
@@ -1949,21 +2030,29 @@ private struct GroupMessageRow: View {
             )
         } else if isUser {
             Text("[语音]")
-                .font(.subheadline.weight(.medium))
+                .font(.system(size: 15.5, weight: .medium))
+                .tracking(0.15)
                 .foregroundStyle(GroupPalette.userInk)
+                .lineSpacing(5)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
                 .background(GroupPalette.userBubble)
                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .shadow(color: GroupPalette.shadowAmbient, radius: 6, x: 0, y: 4)
+                .shadow(color: GroupPalette.shadowContact, radius: 1.5, x: 0, y: 1)
                 .frame(maxWidth: maxWidth, alignment: .trailing)
         } else {
             Text("[语音]")
-                .font(.subheadline.weight(.medium))
+                .font(.system(size: 15.5, weight: .medium))
+                .tracking(0.15)
                 .foregroundStyle(tone.ink)
+                .lineSpacing(5)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
                 .background(tone.surface)
                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .shadow(color: GroupPalette.shadowAmbient, radius: 6, x: 0, y: 4)
+                .shadow(color: GroupPalette.shadowContact, radius: 1.5, x: 0, y: 1)
                 .frame(maxWidth: maxWidth, alignment: .leading)
         }
     }
@@ -2142,8 +2231,8 @@ private struct GroupCrayonBubble<Content: View>: View {
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-            .shadow(color: GroupPalette.shadowAmbient, radius: 9, x: 0, y: 4)
-            .shadow(color: GroupPalette.shadowContact, radius: 1.8, x: 0, y: 1)
+            .shadow(color: GroupPalette.shadowAmbient, radius: 6, x: 0, y: 4)
+            .shadow(color: GroupPalette.shadowContact, radius: 1.5, x: 0, y: 1)
     }
 }
 
@@ -2200,7 +2289,7 @@ private struct GroupVoiceBubble: View {
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
                     .strokeBorder(isUser ? GroupPalette.userStroke : tone.deep.opacity(0.18), lineWidth: 0.7)
             )
-            .shadow(color: GroupPalette.shadowAmbient, radius: 8, x: 0, y: 4)
+            .shadow(color: GroupPalette.shadowAmbient, radius: 6, x: 0, y: 4)
             .shadow(color: GroupPalette.shadowContact, radius: 1.5, x: 0, y: 1)
         }
         .buttonStyle(GroupPressScaleButtonStyle())
@@ -2277,7 +2366,7 @@ private struct GroupSystemBand: View {
         HStack {
             Spacer(minLength: 26)
             Text(text)
-                .font(.footnote.weight(.medium))
+                .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(GroupPalette.inkSecondary)
                 .multilineTextAlignment(.center)
                 .lineSpacing(3)
@@ -2287,7 +2376,7 @@ private struct GroupSystemBand: View {
                 .groupGlassChrome(Capsule(), fill: GroupPalette.systemFill)
             Spacer(minLength: 26)
         }
-        .padding(.vertical, 8)
+        .padding(.vertical, 12)
     }
 }
 
@@ -2302,7 +2391,7 @@ private struct GroupTimePill: View {
             .padding(.horizontal, 11)
             .padding(.vertical, 4)
             .groupGlassChrome(Capsule(), fill: GroupPalette.timePillFill)
-            .padding(.vertical, 10)
+            .padding(.vertical, 12)
     }
 }
 
@@ -2327,13 +2416,13 @@ private struct GroupTypingCapsule: View {
                 .animation(.easeInOut(duration: 0.22), value: step)
             }
             Text(text)
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(GroupPalette.inkPrimary)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(GroupPalette.typingInk)
                 .lineLimit(1)
                 .truncationMode(.tail)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 9)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 5)
         .groupGlassChrome(Capsule())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(text)
@@ -2474,12 +2563,12 @@ private struct GroupMentionChip: View {
                         .frame(width: 6, height: 6)
                 }
                 Text(title)
-                    .font(.footnote.weight(.semibold))
+                    .font(.system(size: 12, weight: .regular))
                     .foregroundStyle(GroupPalette.inkPrimary)
                     .lineLimit(1)
             }
-            .padding(.horizontal, 11)
-            .padding(.vertical, 7)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 5)
             .background {
                 let shape = Capsule()
                 ZStack {
@@ -2497,7 +2586,8 @@ private struct GroupMentionChip: View {
                 Capsule().strokeBorder(GroupPalette.chipStroke, lineWidth: 0.7)
             )
             .clipShape(Capsule())
-            .frame(minHeight: 44)
+            .shadow(color: GroupPalette.shadowContact, radius: 1, x: 0, y: 1)
+            .frame(minHeight: 32)
             .contentShape(Rectangle())
         }
         .buttonStyle(GroupPressScaleButtonStyle())
