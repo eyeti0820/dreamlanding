@@ -751,8 +751,13 @@ struct HomeView: View {
     private var calendarBentoCard: some View {
         VStack(alignment: .leading, spacing: 8) {
             calendarCardHeader
-            calendarWeekdayHeader
-            calendarMonthGrid
+            VStack(spacing: 4) {
+                calendarWeekdayHeader
+                Rectangle()
+                    .fill(DreamTheme.bentoInkText.opacity(0.15))
+                    .frame(height: 0.5)
+                calendarMonthGrid
+            }
             Text(calendarSummaryText)
                 .font(.caption2)
                 .foregroundStyle(DreamTheme.bentoInkText.opacity(0.82))
@@ -798,12 +803,21 @@ struct HomeView: View {
         let calendar = Calendar.current
         let firstWeekday = calendar.firstWeekday
         let symbols = ["日", "一", "二", "三", "四", "五", "六"]
-        let ordered = (0..<7).map { symbols[($0 + firstWeekday - 1) % 7] }
+        // weekday 1=周日 ... 7=周六；按系统周首动态起排，周末两列随列位置取红（不硬编码索引）
+        let ordered = (0..<7).map { offset -> (symbol: String, isWeekend: Bool) in
+            let weekdayIndex = (offset + firstWeekday - 1) % 7
+            let weekday = weekdayIndex + 1
+            return (symbols[weekdayIndex], weekday == 1 || weekday == 7)
+        }
         return LazyVGrid(columns: calendarColumns, alignment: .center, spacing: 0) {
-            ForEach(Array(ordered.enumerated()), id: \.offset) { _, symbol in
-                Text(symbol)
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(DreamTheme.bentoInkText.opacity(0.8))
+            ForEach(Array(ordered.enumerated()), id: \.offset) { _, column in
+                Text(column.symbol)
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(
+                        column.isWeekend
+                            ? DreamTheme.calendarFestivalRed
+                            : DreamTheme.calendarWeekdayBrown
+                    )
                     .frame(maxWidth: .infinity)
             }
         }
@@ -816,11 +830,12 @@ struct HomeView: View {
         let firstWeekday = calendar.component(.weekday, from: monthStart)
         let leadingBlanks = (firstWeekday - calendar.firstWeekday + 7) % 7
         let today = Date()
+        let lunarNames = LunarCalendarHelper.monthNames(forMonthAt: monthStart, calendar: calendar)
         return LazyVGrid(columns: calendarColumns, alignment: .center, spacing: 2) {
             ForEach(0..<(leadingBlanks + dayCount), id: \.self) { index in
                 if index < leadingBlanks {
                     Color.clear
-                        .frame(height: 36)
+                        .frame(height: Self.calendarDayCellHeight)
                 } else {
                     let day = index - leadingBlanks + 1
                     if let date = calendar.date(byAdding: .day, value: day - 1, to: monthStart) {
@@ -828,7 +843,8 @@ struct HomeView: View {
                             day: day,
                             date: date,
                             today: today,
-                            calendar: calendar
+                            calendar: calendar,
+                            lunarText: lunarNames[calendar.startOfDay(for: date)] ?? ""
                         )
                     }
                 }
@@ -840,11 +856,26 @@ struct HomeView: View {
         Array(repeating: GridItem(.flexible(minimum: 0), spacing: 0), count: 7)
     }
 
-    private func calendarDayCell(day: Int, date: Date, today: Date, calendar: Calendar) -> some View {
+    private static let calendarDayCellHeight: CGFloat = 46
+
+    private func calendarDayCell(
+        day: Int,
+        date: Date,
+        today: Date,
+        calendar: Calendar,
+        lunarText: String
+    ) -> some View {
         let isToday = calendar.isDate(date, inSameDayAs: today)
+        let isRest = calendarReader.isRestDay(date)
         let isBusy = calendarReader.monthBusyDays.contains(calendar.startOfDay(for: date))
+        let numberColor: Color = isToday
+            ? Color.white
+            : (isRest ? DreamTheme.calendarFestivalRed : DreamTheme.bentoInkText)
+        let lunarColor: Color = isRest
+            ? DreamTheme.calendarFestivalRed.opacity(0.82)
+            : DreamTheme.bentoInkText.opacity(0.58)
         return NavigationLink(value: HomeRoute.calendarDate(date)) {
-            VStack(spacing: 2) {
+            VStack(spacing: 1) {
                 ZStack {
                     if isToday {
                         Circle()
@@ -852,22 +883,38 @@ struct HomeView: View {
                             .frame(width: 26, height: 26)
                     }
                     Text("\(day)")
-                        .font(.footnote.weight(isToday ? .bold : .regular))
+                        .font(.footnote.weight(.bold))
                         .monospacedDigit()
-                        .foregroundStyle(isToday ? Color.white : DreamTheme.bentoInkText.opacity(0.9))
+                        .foregroundStyle(numberColor)
+                        .frame(width: 18, height: 18)
+                        .overlay(alignment: .topTrailing) {
+                            Circle()
+                                .fill(DreamTheme.terracotta)
+                                .frame(width: 3.5, height: 3.5)
+                                .offset(x: isToday ? 3.5 : 2.5, y: isToday ? -3.5 : -2.5)
+                                .opacity(isBusy ? 1 : 0)
+                        }
                 }
                 .frame(width: 26, height: 26)
-                Circle()
-                    .fill(DreamTheme.terracotta)
-                    .frame(width: 3, height: 3)
-                    .opacity(isBusy ? 1 : 0)
+                Text(lunarText)
+                    .font(.system(size: 8, weight: .light))
+                    .foregroundStyle(lunarColor)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
             .frame(maxWidth: .infinity)
-            .frame(height: 36)
+            .frame(height: Self.calendarDayCellHeight)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Self.calendarDayAccessibilityLabel(day: day, isToday: isToday, isBusy: isBusy))
+        .accessibilityLabel(
+            Self.calendarDayAccessibilityLabel(
+                day: day,
+                isToday: isToday,
+                isBusy: isBusy,
+                lunarText: lunarText
+            )
+        )
         .accessibilityIdentifier("home-calendar-day-\(day)")
     }
 
@@ -876,11 +923,83 @@ struct HomeView: View {
         return "\(comps.year ?? 2027)年\(comps.month ?? 1)月"
     }
 
-    private static func calendarDayAccessibilityLabel(day: Int, isToday: Bool, isBusy: Bool) -> String {
+    private static func calendarDayAccessibilityLabel(
+        day: Int,
+        isToday: Bool,
+        isBusy: Bool,
+        lunarText: String
+    ) -> String {
         var parts = ["\(day)日"]
         if isToday { parts.append("今天") }
         if isBusy { parts.append("有日程") }
+        if !lunarText.isEmpty { parts.append("农历\(lunarText)") }
         return parts.joined(separator: "，")
+    }
+
+    /// 农历日名/月名本地计算（不走 EventKit、不联网、无权限）：
+    /// Calendar 与两个 DateFormatter 只建一次复用；整月结果按 startOfDay 键缓存，月锚点变化才重算。
+    private enum LunarCalendarHelper {
+        private static let dayNames: [String] = [
+            "初一", "初二", "初三", "初四", "初五", "初六", "初七", "初八", "初九", "初十",
+            "十一", "十二", "十三", "十四", "十五", "十六", "十七", "十八", "十九", "二十",
+            "廿一", "廿二", "廿三", "廿四", "廿五", "廿六", "廿七", "廿八", "廿九", "三十"
+        ]
+
+        private static let chineseCalendar: Calendar = {
+            var calendar = Calendar(identifier: .chinese)
+            calendar.locale = Locale(identifier: "zh_CN")
+            calendar.timeZone = .current
+            return calendar
+        }()
+
+        private static let dayFormatter: DateFormatter = {
+            let formatter = DateFormatter()
+            formatter.calendar = chineseCalendar
+            formatter.locale = Locale(identifier: "zh_CN")
+            formatter.timeZone = .current
+            formatter.dateFormat = "d"
+            return formatter
+        }()
+
+        private static let monthFormatter: DateFormatter = {
+            let formatter = DateFormatter()
+            formatter.calendar = chineseCalendar
+            formatter.locale = Locale(identifier: "zh_CN")
+            formatter.timeZone = .current
+            formatter.dateFormat = "MMMM"
+            return formatter
+        }()
+
+        private static var cachedMonthAnchor: Date?
+        private static var cachedMonthNames: [Date: String] = [:]
+
+        static func monthNames(forMonthAt anchor: Date, calendar: Calendar) -> [Date: String] {
+            guard let monthStart = calendar.date(
+                from: calendar.dateComponents([.year, .month], from: anchor)
+            ) else { return [:] }
+            if cachedMonthAnchor == monthStart, !cachedMonthNames.isEmpty {
+                return cachedMonthNames
+            }
+            let dayCount = calendar.range(of: .day, in: .month, for: monthStart)?.count ?? 0
+            var names: [Date: String] = [:]
+            names.reserveCapacity(dayCount)
+            for offset in 0..<dayCount {
+                guard let date = calendar.date(byAdding: .day, value: offset, to: monthStart) else { continue }
+                names[calendar.startOfDay(for: date)] = lunarName(for: date)
+            }
+            cachedMonthAnchor = monthStart
+            cachedMonthNames = names
+            return names
+        }
+
+        private static func lunarName(for date: Date) -> String {
+            let day = Int(dayFormatter.string(from: date)) ?? 1
+            if day == 1 {
+                return monthFormatter.string(from: date)
+            }
+            let index = day - 1
+            return dayNames.indices.contains(index) ? dayNames[index] : "\(day)"
+        }
     }
 
     private var healthBentoCard: some View {

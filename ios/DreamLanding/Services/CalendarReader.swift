@@ -54,6 +54,104 @@ struct DayReminder: Identifiable, Equatable {
     let location: String?
 }
 
+/// 内置 2027 年官方节假日/调休数据（路线 B：启动时解码一次为 Set<Date>，不联网、不读系统节假日日历）。
+/// 来源：国务院办公厅 国办发明电〔2026〕10号
+/// https://www.gov.cn/gongbao/2026/issue_13106/202611/content_7086651.html
+/// 维护：每年国务院办公厅发布次年放假安排后更新一次本内嵌 JSON（year/holidays/workdays），并核对调休上班日；
+/// 未覆盖年份无数据命中，isRestDay 自动回退纯周末规则。
+private enum CalendarHolidayData {
+    private struct HolidayFile: Decodable {
+        let year: Int
+        let source: String
+        let holidays: [HolidayEntry]
+        let workdays: [WorkdayEntry]
+    }
+
+    private struct HolidayEntry: Decodable {
+        let date: String
+        let name: String
+    }
+
+    private struct WorkdayEntry: Decodable {
+        let date: String
+    }
+
+    private struct DecodedSets {
+        let holidays: Set<Date>
+        let workdays: Set<Date>
+    }
+
+    private static let json = """
+    {
+     "year": 2027,
+     "source": "国办发明电〔2026〕10号 https://www.gov.cn/gongbao/2026/issue_13106/202611/content_7086651.html",
+     "holidays": [
+      { "date": "2027-01-01", "name": "元旦" },
+      { "date": "2027-01-02", "name": "元旦" },
+      { "date": "2027-01-03", "name": "元旦" },
+      { "date": "2027-02-05", "name": "春节" },
+      { "date": "2027-02-06", "name": "春节" },
+      { "date": "2027-02-07", "name": "春节" },
+      { "date": "2027-02-08", "name": "春节" },
+      { "date": "2027-02-09", "name": "春节" },
+      { "date": "2027-02-10", "name": "春节" },
+      { "date": "2027-02-11", "name": "春节" },
+      { "date": "2027-02-12", "name": "春节" },
+      { "date": "2027-02-13", "name": "春节" },
+      { "date": "2027-04-03", "name": "清明节" },
+      { "date": "2027-04-04", "name": "清明节" },
+      { "date": "2027-04-05", "name": "清明节" },
+      { "date": "2027-05-01", "name": "劳动节" },
+      { "date": "2027-05-02", "name": "劳动节" },
+      { "date": "2027-05-03", "name": "劳动节" },
+      { "date": "2027-05-04", "name": "劳动节" },
+      { "date": "2027-05-05", "name": "劳动节" },
+      { "date": "2027-06-09", "name": "端午节" },
+      { "date": "2027-09-15", "name": "中秋节" },
+      { "date": "2027-10-01", "name": "国庆节" },
+      { "date": "2027-10-02", "name": "国庆节" },
+      { "date": "2027-10-03", "name": "国庆节" },
+      { "date": "2027-10-04", "name": "国庆节" },
+      { "date": "2027-10-05", "name": "国庆节" },
+      { "date": "2027-10-06", "name": "国庆节" },
+      { "date": "2027-10-07", "name": "国庆节" }
+     ],
+     "workdays": [
+      { "date": "2027-01-31" },
+      { "date": "2027-02-14" },
+      { "date": "2027-05-08" },
+      { "date": "2027-09-26" },
+      { "date": "2027-10-09" }
+     ]
+    }
+    """
+
+    /// 首次访问时解码一次，生成 startOfDay 归一的日期集合
+    private static let decoded: DecodedSets = decode()
+
+    static var holidays: Set<Date> { decoded.holidays }
+    static var workdays: Set<Date> { decoded.workdays }
+
+    private static func decode() -> DecodedSets {
+        guard let data = json.data(using: .utf8),
+              let file = try? JSONDecoder().decode(HolidayFile.self, from: data) else {
+            return DecodedSets(holidays: [], workdays: [])
+        }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = .current
+        formatter.dateFormat = "yyyy-MM-dd"
+        let calendar = Calendar.current
+        let holidays = Set(file.holidays.compactMap { entry in
+            formatter.date(from: entry.date).map { calendar.startOfDay(for: $0) }
+        })
+        let workdays = Set(file.workdays.compactMap { entry in
+            formatter.date(from: entry.date).map { calendar.startOfDay(for: $0) }
+        })
+        return DecodedSets(holidays: holidays, workdays: workdays)
+    }
+}
+
 /// 提醒事项内部快照: 同时支撑今日三组分组、任意日到期过滤与当月 busy 日合成
 private struct ReminderEntry {
     let id: String
@@ -110,6 +208,8 @@ final class CalendarReader: ObservableObject {
     private var reminderEntries: [ReminderEntry] = []
 
     private init() {
+        // 启动时解码一次内嵌 2027 节假日数据，避免首帧同步解码卡顿
+        _ = CalendarHolidayData.holidays
         let calendar = Calendar.current
         monthAnchor = calendar.date(
             from: calendar.dateComponents([.year, .month], from: Date())
@@ -149,6 +249,17 @@ final class CalendarReader: ObservableObject {
 
     func count(in group: ReminderGroup) -> Int {
         reminders(in: group).count
+    }
+
+    // MARK: - 节假日判定（内置 2027 年数据，不联网）
+
+    /// 是否休息日：内置节假日 ∪ 周末（周六/周日）− 调休上班日；入参按 startOfDay 归一。
+    /// 数据仅覆盖 2027 年，其他年份无命中，自动回退纯周末规则。
+    func isRestDay(_ date: Date) -> Bool {
+        let calendar = Calendar.current
+        let day = calendar.startOfDay(for: date)
+        return CalendarHolidayData.holidays.contains(day)
+            || (calendar.isDateInWeekend(day) && !CalendarHolidayData.workdays.contains(day))
     }
 
     // MARK: - 刷新

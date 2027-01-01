@@ -131,6 +131,18 @@ enum DreamTheme {
             : UIColor(red: 0.902, green: 0.878, blue: 0.941, alpha: 1.0) // #E6E0F0 奶油浅紫（日历详情组卡专属色）
     })
 
+    static let calendarFestivalRed = Color(UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 0.878, green: 0.396, blue: 0.361, alpha: 1.0) // #E0655C 深棕拿铁底提亮中国红（周末列头/节假日数字）
+            : UIColor(red: 0.694, green: 0.137, blue: 0.110, alpha: 1.0) // #B1231C 中国红（周末列头/节假日数字）
+    })
+
+    static let calendarWeekdayBrown = Color(UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 0.788, green: 0.722, blue: 0.659, alpha: 1.0) // #C9B8A8 暖浅褐（深色拿铁底上可读）
+            : UIColor(red: 0.290, green: 0.204, blue: 0.165, alpha: 1.0) // #4A342A 深褐（拿铁底 #E2CFC0 适配）
+    })
+
     // 深墨黑胶囊按钮
     static let pillDarkBg = Color(UIColor { traits in
         traits.userInterfaceStyle == .dark
