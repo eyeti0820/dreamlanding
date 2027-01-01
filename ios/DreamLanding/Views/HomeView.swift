@@ -856,7 +856,7 @@ struct HomeView: View {
         Array(repeating: GridItem(.flexible(minimum: 0), spacing: 0), count: 7)
     }
 
-    private static let calendarDayCellHeight: CGFloat = 46
+    private static let calendarDayCellHeight: CGFloat = 44
 
     private func calendarDayCell(
         day: Int,
@@ -875,27 +875,36 @@ struct HomeView: View {
             ? DreamTheme.calendarFestivalRed.opacity(0.82)
             : DreamTheme.bentoInkText.opacity(0.58)
         return NavigationLink(value: HomeRoute.calendarDate(date)) {
-            VStack(spacing: 1) {
+            VStack(spacing: 0) {
                 ZStack {
                     if isToday {
                         Circle()
                             .fill(DreamTheme.terracotta)
-                            .frame(width: 26, height: 26)
+                            .frame(width: 22, height: 22)
                     }
                     Text("\(day)")
-                        .font(.footnote.weight(.bold))
+                        // S22.1: 密集历网格几何固定（格高 44 / 今天圆 22 / 数字框 18），
+                        // 数字必须用固定字号：.footnote 随 Dynamic Type 放大（大字号/辅助功能
+                        // 档位可达 30pt+），两位数会撑破 18pt 框截成「…」（真机大字号病灶）。
+                        // 13pt = 默认档 footnote 原值；放大档网格不膨胀不截断，
+                        // 与农历 8pt 固定字号同策略；语义由完整 a11y label 承担。
+                        // S22.2: 圆/框 26→22 + spacing 1→0 + 格高 46→44（数字↔农历行距收紧）。
+                        .font(.system(size: 13, weight: .bold))
                         .monospacedDigit()
+                        .lineLimit(1)
+                        .fixedSize()
                         .foregroundStyle(numberColor)
                         .frame(width: 18, height: 18)
                         .overlay(alignment: .topTrailing) {
                             Circle()
                                 .fill(DreamTheme.terracotta)
                                 .frame(width: 3.5, height: 3.5)
-                                .offset(x: isToday ? 3.5 : 2.5, y: isToday ? -3.5 : -2.5)
+                                // S22.2: 今天圆 26→22，busy 点今天分支 offset 3.5→2.1 同步贴圆（外漂回归修复）
+                                .offset(x: isToday ? 2.1 : 2.5, y: isToday ? -2.1 : -2.5)
                                 .opacity(isBusy ? 1 : 0)
                         }
                 }
-                .frame(width: 26, height: 26)
+                .frame(width: 22, height: 22)
                 Text(lunarText)
                     .font(.system(size: 8, weight: .light))
                     .foregroundStyle(lunarColor)
