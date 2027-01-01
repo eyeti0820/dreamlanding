@@ -27,7 +27,8 @@
 		9F8ADD525A40D71A0855D937 /* ShiftsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A5E8D9A230B456D59C71FE /* ShiftsView.swift */; };
 		A111BCEF839E36512DC6B93E /* DreamLandingWidgetExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = D15126A83E2C9AE78E2DDFE9 /* DreamLandingWidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		A304FDA858FF451A2F924F54 /* DreamAPIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = A07F8D7CEE6A49C8FC5B4E9D /* DreamAPIClient.swift */; };
-		A43D2387A550064223CDE56F /* TodosView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD9BEF86572D7970EA31C2DD /* TodosView.swift */; };
+		C21F11E00000000000000002 /* CalendarReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = C21F11E00000000000000001 /* CalendarReader.swift */; };
+		C21F11E00000000000000004 /* CalendarDayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C21F11E00000000000000003 /* CalendarDayView.swift */; };
 		B045CE1E7796835539EF2739 /* DreamConfigStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B82B26BA85BA01E9E65EF78 /* DreamConfigStore.swift */; };
 		B3D6F32253678BB8AD6313FB /* DreamModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1FE78A290F22EC49F40354EA /* DreamModels.swift */; };
 		BC0004588FDB4A461DBD734F /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8281BAF5B426265E67E24BB /* ContentView.swift */; };
@@ -113,7 +114,8 @@
 		E27817F886D0FBAC53E4395D /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = Assets.xcassets; path = DreamLandingWidget/Assets.xcassets; sourceTree = "<group>"; };
 		EE5DCE921CA5476BE978E53F /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SettingsView.swift; path = DreamLanding/Views/SettingsView.swift; sourceTree = "<group>"; };
 		F98677E1D99771BA0B445C6F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = Info.plist; path = DreamLandingWidget/Info.plist; sourceTree = "<group>"; };
-		FD9BEF86572D7970EA31C2DD /* TodosView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = TodosView.swift; path = DreamLanding/Views/TodosView.swift; sourceTree = "<group>"; };
+		C21F11E00000000000000001 /* CalendarReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = CalendarReader.swift; path = DreamLanding/Services/CalendarReader.swift; sourceTree = "<group>"; };
+		C21F11E00000000000000003 /* CalendarDayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = CalendarDayView.swift; path = DreamLanding/Views/CalendarDayView.swift; sourceTree = "<group>"; };
 		D11E18361084776203DB4929 /* MomentsService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MomentsService.swift; path = DreamLanding/Services/MomentsService.swift; sourceTree = "<group>"; };
 		B3B8EC04F83653F973737F21 /* GaiaNavigation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = GaiaNavigation.swift; path = DreamLanding/Views/GaiaNavigation.swift; sourceTree = "<group>"; };
 		5CC72597A4514C982511F40D /* MomentsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MomentsView.swift; path = DreamLanding/Views/MomentsView.swift; sourceTree = "<group>"; };
@@ -243,6 +245,7 @@
 				D5E2A100000000000000000F /* GroupChatService.swift */,
 				D5F5A1000000000000000011 /* AppRouter.swift */,
 				D5F5A1000000000000000021 /* SyncScheduler.swift */,
+				C21F11E00000000000000001 /* CalendarReader.swift */,
 				D5F5A1000000000000000031 /* NotificationCoordinator.swift */,
 			);
 			name = Services;
@@ -258,7 +261,7 @@
 				5B1CCC304C7044470C2F6EFF /* PeriodsView.swift */,
 				E1A5E8D9A230B456D59C71FE /* ShiftsView.swift */,
 				49C1DCB5A5289314FA320FDD /* SmartHomeView.swift */,
-				FD9BEF86572D7970EA31C2DD /* TodosView.swift */,
+				C21F11E00000000000000003 /* CalendarDayView.swift */,
 				B3B8EC04F83653F973737F21 /* GaiaNavigation.swift */,
 				5CC72597A4514C982511F40D /* MomentsView.swift */,
 				D5E2A1000000000000000003 /* StoryView.swift */,
@@ -402,7 +405,8 @@
 				3BA1123C1914FEC4C0E306EC /* SettingsView.swift in Sources */,
 				9F8ADD525A40D71A0855D937 /* ShiftsView.swift in Sources */,
 				E07ED3C07AA1E46ACA242C2C /* SmartHomeView.swift in Sources */,
-				A43D2387A550064223CDE56F /* TodosView.swift in Sources */,
+				C21F11E00000000000000002 /* CalendarReader.swift in Sources */,
+				C21F11E00000000000000004 /* CalendarDayView.swift in Sources */,
 				46B2669B9B1A4DE432B8159E /* WeatherView.swift in Sources */,
 				AA6D56D3D89807326D1F8BD3 /* MomentsService.swift in Sources */,
 				52639B08B73B0C06203E121F /* GaiaNavigation.swift in Sources */,

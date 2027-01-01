@@ -8,6 +8,7 @@
 
 ## Current Phase
 **S1–S14 全部 done**(S1 导航骨架+朋友圈、S2 故事书架+阅读器、S3 chat 聊天、S3P1 故事书 UI 精修、S3P2 定位 WiFi-SSID 加固、S4 见面+聊天背景只读渲染、S4.5 四模块轻量本地缓存、S5 同步+通知集成、S6 总审计+真机验收清单、S7 卡片视觉精修、S8 删 SSID 定位+手动地点三档、S9 视觉调色方案A+阅读排版放宽、S10 主页纯白+其他页米白、S11 阴影加深、S12 纸边 rim+meBadge 锚定、S13 手动档修复+单位 chip+诊断钩子、S14 生理期统一口径+侧边栏去取件码+聊天发图);S14 已 commit,独立审计 PASS(7/7,0 FAIL);⚠ server/adapter.py 新生理期口径需 8795 下次重启才生效;真机发图全链路待主人验收(见 docs/tasks/S14_DONE.md §4)
+> 2027-01-01 续:S15–S20 群聊系列已 commit(见 progress_群聊.md 与 git log);**S21 首页卡改造**(排班入小卡+「日历」大卡接系统日历/提醒只读,撤手动待办)执行+独立审计完成(**PASS_WITH_RISKS**,见 docs/tasks/S21_TASK/DONE/AUDIT.md),待主人模拟器验收后 commit。**S21.1 返工**(主人选项2:详情页奶油浅紫+首页整月月历大卡)执行+独立审计完成(**PASS_WITH_RISKS**,0 BLOCKER/MAJOR,R-1 勾选消失已实测通过,见 docs/tasks/S21.1_TASK/DONE/AUDIT.md),待主人二次验收后 S21+S21.1 一并 commit。**2027-01-01 主人二次验收通过,S21+S21.1 已一并 commit。**
 
 ## 主人拍板定稿(2026-12-27)
 - A1 架构:**全原生 SwiftUI**

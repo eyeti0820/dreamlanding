@@ -125,6 +125,12 @@ enum DreamTheme {
             : UIColor(red: 0.808, green: 0.847, blue: 0.863, alpha: 1.0) // #CED8DC 雾感青灰（小待办专属色）
     })
 
+    static let bentoCreamLilac = Color(UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 0.27, green: 0.25, blue: 0.33, alpha: 1.0)
+            : UIColor(red: 0.902, green: 0.878, blue: 0.941, alpha: 1.0) // #E6E0F0 奶油浅紫（日历详情组卡专属色）
+    })
+
     // 深墨黑胶囊按钮
     static let pillDarkBg = Color(UIColor { traits in
         traits.userInterfaceStyle == .dark

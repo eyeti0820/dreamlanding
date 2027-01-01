@@ -15,6 +15,7 @@ app_swift = [
     "DreamLanding/Models/DreamAttributes.swift",
     "DreamLanding/Models/DreamModels.swift",
     "DreamLanding/Models/DreamTheme.swift",
+    "DreamLanding/Services/CalendarReader.swift",
     "DreamLanding/Services/DreamAPIClient.swift",
     "DreamLanding/Services/DreamConfigStore.swift",
     "DreamLanding/Services/LiveActivityManager.swift",
@@ -22,13 +23,13 @@ app_swift = [
     "DreamLanding/Services/ShiftOCRParser.swift",
     "DreamLanding/Services/SignalCollector.swift",
     "DreamLanding/Views/AnimatedChibiView.swift",
+    "DreamLanding/Views/CalendarDayView.swift",
     "DreamLanding/Views/HomeView.swift",
     "DreamLanding/Views/ParcelsView.swift",
     "DreamLanding/Views/PeriodsView.swift",
     "DreamLanding/Views/SettingsView.swift",
     "DreamLanding/Views/ShiftsView.swift",
     "DreamLanding/Views/SmartHomeView.swift",
-    "DreamLanding/Views/TodosView.swift",
     "DreamLanding/Views/WeatherView.swift",
 ]
 app_resources = [
@@ -251,6 +252,7 @@ emit_group(grp_models, "Models", [
     (file_refs["DreamLanding/Models/DreamTheme.swift"][0], "DreamTheme.swift"),
 ])
 emit_group(grp_services, "Services", [
+    (file_refs["DreamLanding/Services/CalendarReader.swift"][0], "CalendarReader.swift"),
     (file_refs["DreamLanding/Services/DreamAPIClient.swift"][0], "DreamAPIClient.swift"),
     (file_refs["DreamLanding/Services/DreamConfigStore.swift"][0], "DreamConfigStore.swift"),
     (file_refs["DreamLanding/Services/LiveActivityManager.swift"][0], "LiveActivityManager.swift"),
@@ -266,7 +268,7 @@ emit_group(grp_views, "Views", [
     (file_refs["DreamLanding/Views/PeriodsView.swift"][0], "PeriodsView.swift"),
     (file_refs["DreamLanding/Views/ShiftsView.swift"][0], "ShiftsView.swift"),
     (file_refs["DreamLanding/Views/SmartHomeView.swift"][0], "SmartHomeView.swift"),
-    (file_refs["DreamLanding/Views/TodosView.swift"][0], "TodosView.swift"),
+    (file_refs["DreamLanding/Views/CalendarDayView.swift"][0], "CalendarDayView.swift"),
 ])
 emit_group(grp_app, "DreamLanding", [
     (file_refs["DreamLanding/DreamLandingApp.swift"][0], "DreamLandingApp.swift"),

@@ -10,11 +10,13 @@ struct HomeView: View {
 
     @ObservedObject var config = DreamConfigStore.shared
     @ObservedObject var collector = SignalCollector.shared
+    @ObservedObject var calendarReader = CalendarReader.shared
     /// 由 ContentView 注入：点首页卡片时切到对应标签页
     var onSwitchTab: ((DreamTab) -> Void)? = nil
 
     private enum HomeRoute: Hashable {
-        case todos
+        case calendar
+        case calendarDate(Date)
         case periods
         case shifts
         case weather
@@ -86,9 +88,9 @@ struct HomeView: View {
 
                     bentoQuickRow
 
-                    todoPeriodRow
+                    shiftPeriodRow
 
-                    shiftsBentoCard
+                    calendarBentoCard
 
                     healthBentoCard
 
@@ -102,7 +104,8 @@ struct HomeView: View {
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: HomeRoute.self) { r in
                 switch r {
-                case .todos: TodosView()
+                case .calendar: CalendarDayView()
+                case .calendarDate(let date): CalendarDayView(date: date)
                 case .periods: PeriodsView()
                 case .shifts: ShiftsView()
                 case .weather: WeatherView(weather: activeSummary?.weather, placeLabel: collector.currentPlaceLabel)
@@ -113,16 +116,23 @@ struct HomeView: View {
             .refreshable { await refreshAll() }
             .onAppear { refreshGroupBadge() }
             .onChange(of: scenePhase) { _, phase in
-                if phase == .active { refreshGroupBadge() }
+                if phase == .active {
+                    refreshGroupBadge()
+                    Task { await CalendarReader.shared.refresh() }
+                }
             }
             .onChange(of: route) { _, _ in refreshGroupBadge() }
             .task {
                 if config.isConfigured { await refreshAll() }
             }
             .task {
+                await CalendarReader.shared.refresh()
+            }
+            .task {
                 // S5: 首页归入慢档(15s)/回前台秒同步摘要(天气/值班/纸条)，与 .task 首刷共享单飞请求
                 await SyncScheduler.shared.runPeriodicJob(tier: .slow, module: .home) {
                     await refreshSummaryFromScheduler()
+                    await CalendarReader.shared.refresh()
                 }
             }
             .overlay(alignment: .bottom) {
@@ -397,11 +407,9 @@ struct HomeView: View {
                                 : "暂无待取"
                         )
                         heroDigestRow(
-                            icon: "checklist",
-                            label: "待办",
-                            value: (activeSummary?.pendingTodosCount ?? 0) > 0
-                                ? "待完成 \(activeSummary?.pendingTodosCount ?? 0) 项"
-                                : "全部清空"
+                            icon: "calendar",
+                            label: "日程",
+                            value: calendarDigestText
                         )
                         if let homeLine = activeSummary?.home?.line, !homeLine.isEmpty {
                             heroDigestRow(icon: "house.fill", label: "家里", value: homeLine)
@@ -598,15 +606,15 @@ struct HomeView: View {
         groupUnread = GroupChatService.cachedUnreadCount()
     }
 
-    private var todoPeriodRow: some View {
+    private var shiftPeriodRow: some View {
         HStack(spacing: 12) {
-            // 左卡：待办
-            NavigationLink(value: HomeRoute.todos) {
+            // 左卡：排班（沿用原小待办海盐壳子）
+            NavigationLink(value: HomeRoute.shifts) {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
-                        homeIcon(systemName: "checklist", size: 34)
+                        homeIcon(systemName: "calendar.badge.clock", size: 34)
                         Spacer()
-                        Text(pendingTodosText)
+                        Text(shiftTodayText)
                             .font(.caption2.weight(.bold))
                             .padding(.horizontal, 8)
                             .padding(.vertical, 4)
@@ -614,10 +622,10 @@ struct HomeView: View {
                             .clipShape(Capsule())
                             .foregroundStyle(DreamTheme.bentoInkText)
                     }
-                    Text("小待办")
+                    Text("排班")
                         .font(.subheadline.weight(.bold))
                         .foregroundStyle(DreamTheme.bentoInkText)
-                    Text("点进来记一记、勾一勾")
+                    Text(shiftSubtitleText)
                         .font(.caption2)
                         .foregroundStyle(DreamTheme.bentoInkText.opacity(0.72))
                         .lineLimit(1)
@@ -628,6 +636,7 @@ struct HomeView: View {
                 .homeCard(color: DreamTheme.bentoSeaSalt, cornerRadius: 24)
             }
             .buttonStyle(.plain)
+            .accessibilityIdentifier("home-shift-card")
 
             // 右卡：经期
             NavigationLink(value: HomeRoute.periods) {
@@ -660,9 +669,18 @@ struct HomeView: View {
         }
     }
 
-    private var pendingTodosText: String {
-        let n = activeSummary?.pendingTodosCount ?? 0
-        return n > 0 ? "\(n) 待办" : "空空的"
+    private var shiftTodayText: String {
+        if let today = activeSummary?.shiftSummary?.today {
+            return "今日 \(today.displayLabel)"
+        }
+        return "暂无"
+    }
+
+    private var shiftSubtitleText: String {
+        if let tomorrow = activeSummary?.shiftSummary?.tomorrow {
+            return "明天 \(tomorrow.displayLabel)"
+        }
+        return "点击查看排班"
     }
 
     private var periodBadgeText: String {
@@ -680,49 +698,89 @@ struct HomeView: View {
         return "点进来记一下"
     }
 
-    private var shiftsBentoCard: some View {
-        let s = activeSummary?.shiftSummary
-        let todayText: String = {
-            if let t = s?.today {
-                return "今日 \(t.displayLabel)"
+    private var calendarDigestText: String {
+        let total = calendarReader.events.count + calendarReader.reminders.count
+        return total > 0 ? "\(total) 项日程" : "今日无日程"
+    }
+
+    private var calendarBadgeText: String {
+        let total = calendarReader.events.count + calendarReader.reminders.count
+        return total > 0 ? "\(total) 项" : "空空的"
+    }
+
+    /// 大卡小字：今日事件 + 提醒按时间序拼接（定时项优先，无时间项排末尾），单行截断
+    private var calendarSummaryText: String {
+        let calendar = Calendar.current
+        let startOfDay = calendar.startOfDay(for: Date())
+        let endOfDay = calendar.date(byAdding: .day, value: 1, to: startOfDay) ?? Date()
+        var items: [(sortKey: Date, text: String)] = []
+
+        for event in calendarReader.events {
+            if event.isAllDay {
+                items.append((startOfDay, "全天 \(event.title)"))
+            } else {
+                items.append((event.startDate, "\(Self.clockText(event.startDate)) \(event.title)"))
             }
-            return "暂无排班"
-        }()
-        let subtitleText: String = {
-            if let tm = s?.tomorrow {
-                let badge = tm.specialBadgeText.map { " · \($0)" } ?? ""
-                return "明天 \(tm.displayLabel)\(badge) · 共 \(s?.totalCount ?? 0) 天"
+        }
+        for reminder in calendarReader.reminders {
+            if let timeText = reminder.timeText {
+                let sortDate = reminder.dueDate ?? startOfDay
+                items.append((sortDate, "\(timeText) \(reminder.title)"))
+            } else {
+                items.append((endOfDay, reminder.title))
             }
-            if let count = s?.totalCount, count > 0 {
-                return "已录入 \(count) 天排班，点击查看或导入"
-            }
-            return "点击查看排班或上传照片识别"
-        }()
-        return NavigationLink(value: HomeRoute.shifts) {
-            HStack(spacing: 12) {
-                homeIcon(systemName: "calendar.badge.clock", size: 38)
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 6) {
-                        Text("医生排班")
-                            .font(.subheadline.weight(.bold))
-                            .foregroundStyle(DreamTheme.bentoInkText)
-                        if let special = s?.today?.specialBadgeText {
-                            Text(special)
-                                .font(.caption2.weight(.bold))
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(DreamTheme.terracotta.opacity(0.22))
-                                .clipShape(Capsule())
-                                .foregroundStyle(DreamTheme.bentoInkText)
-                        }
-                    }
-                    Text(subtitleText)
-                        .font(.caption2)
-                        .foregroundStyle(DreamTheme.bentoInkText.opacity(0.75))
-                        .lineLimit(1)
+        }
+
+        items.sort { lhs, rhs in
+            if lhs.sortKey != rhs.sortKey { return lhs.sortKey < rhs.sortKey }
+            return lhs.text.localizedStandardCompare(rhs.text) == .orderedAscending
+        }
+        let parts = items.map(\.text)
+        if calendarReader.remindersUnavailable {
+            if parts.isEmpty { return "提醒未授权 · 点开去开启" }
+            return (["提醒未授权"] + parts).joined(separator: " · ")
+        }
+        return parts.isEmpty ? "今日无日程" : parts.joined(separator: " · ")
+    }
+
+    private static func clockText(_ date: Date) -> String {
+        let comps = Calendar.current.dateComponents([.hour, .minute], from: date)
+        return String(format: "%02d:%02d", comps.hour ?? 0, comps.minute ?? 0)
+    }
+
+    private var calendarBentoCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            calendarCardHeader
+            calendarWeekdayHeader
+            calendarMonthGrid
+            Text(calendarSummaryText)
+                .font(.caption2)
+                .foregroundStyle(DreamTheme.bentoInkText.opacity(0.82))
+                .lineLimit(1)
+                .multilineTextAlignment(.leading)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .homeCard(color: DreamTheme.bentoLatte, cornerRadius: 22)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("home-calendar-card")
+    }
+
+    private var calendarCardHeader: some View {
+        NavigationLink(value: HomeRoute.calendar) {
+            HStack(spacing: 10) {
+                homeIcon(systemName: "calendar", size: 34)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("日历")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(DreamTheme.bentoInkText)
+                    Text(Self.monthTitle(calendarReader.monthAnchor))
+                        .font(.caption.weight(.semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(DreamTheme.bentoInkText.opacity(0.72))
                 }
-                Spacer()
-                Text(todayText)
+                Spacer(minLength: 8)
+                Text(calendarBadgeText)
                     .font(.caption2.weight(.bold))
                     .padding(.horizontal, 9)
                     .padding(.vertical, 5)
@@ -730,12 +788,99 @@ struct HomeView: View {
                     .clipShape(Capsule())
                     .foregroundStyle(DreamTheme.bentoInkText)
             }
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .homeCard(color: DreamTheme.bentoLatte, cornerRadius: 22)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier("home-calendar-header")
+    }
+
+    private var calendarWeekdayHeader: some View {
+        let calendar = Calendar.current
+        let firstWeekday = calendar.firstWeekday
+        let symbols = ["日", "一", "二", "三", "四", "五", "六"]
+        let ordered = (0..<7).map { symbols[($0 + firstWeekday - 1) % 7] }
+        return LazyVGrid(columns: calendarColumns, alignment: .center, spacing: 0) {
+            ForEach(Array(ordered.enumerated()), id: \.offset) { _, symbol in
+                Text(symbol)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(DreamTheme.bentoInkText.opacity(0.8))
+                    .frame(maxWidth: .infinity)
+            }
+        }
+    }
+
+    private var calendarMonthGrid: some View {
+        let calendar = Calendar.current
+        let monthStart = calendarReader.monthAnchor
+        let dayCount = calendar.range(of: .day, in: .month, for: monthStart)?.count ?? 0
+        let firstWeekday = calendar.component(.weekday, from: monthStart)
+        let leadingBlanks = (firstWeekday - calendar.firstWeekday + 7) % 7
+        let today = Date()
+        return LazyVGrid(columns: calendarColumns, alignment: .center, spacing: 2) {
+            ForEach(0..<(leadingBlanks + dayCount), id: \.self) { index in
+                if index < leadingBlanks {
+                    Color.clear
+                        .frame(height: 36)
+                } else {
+                    let day = index - leadingBlanks + 1
+                    if let date = calendar.date(byAdding: .day, value: day - 1, to: monthStart) {
+                        calendarDayCell(
+                            day: day,
+                            date: date,
+                            today: today,
+                            calendar: calendar
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private var calendarColumns: [GridItem] {
+        Array(repeating: GridItem(.flexible(minimum: 0), spacing: 0), count: 7)
+    }
+
+    private func calendarDayCell(day: Int, date: Date, today: Date, calendar: Calendar) -> some View {
+        let isToday = calendar.isDate(date, inSameDayAs: today)
+        let isBusy = calendarReader.monthBusyDays.contains(calendar.startOfDay(for: date))
+        return NavigationLink(value: HomeRoute.calendarDate(date)) {
+            VStack(spacing: 2) {
+                ZStack {
+                    if isToday {
+                        Circle()
+                            .fill(DreamTheme.terracotta)
+                            .frame(width: 26, height: 26)
+                    }
+                    Text("\(day)")
+                        .font(.footnote.weight(isToday ? .bold : .regular))
+                        .monospacedDigit()
+                        .foregroundStyle(isToday ? Color.white : DreamTheme.bentoInkText.opacity(0.9))
+                }
+                .frame(width: 26, height: 26)
+                Circle()
+                    .fill(DreamTheme.terracotta)
+                    .frame(width: 3, height: 3)
+                    .opacity(isBusy ? 1 : 0)
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 36)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Self.calendarDayAccessibilityLabel(day: day, isToday: isToday, isBusy: isBusy))
+        .accessibilityIdentifier("home-calendar-day-\(day)")
+    }
+
+    private static func monthTitle(_ date: Date) -> String {
+        let comps = Calendar.current.dateComponents([.year, .month], from: date)
+        return "\(comps.year ?? 2027)年\(comps.month ?? 1)月"
+    }
+
+    private static func calendarDayAccessibilityLabel(day: Int, isToday: Bool, isBusy: Bool) -> String {
+        var parts = ["\(day)日"]
+        if isToday { parts.append("今天") }
+        if isBusy { parts.append("有日程") }
+        return parts.joined(separator: "，")
     }
 
     private var healthBentoCard: some View {

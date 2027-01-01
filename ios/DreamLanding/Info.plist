@@ -38,6 +38,8 @@
 	</dict>
 	<key>NSCalendarsFullAccessUsageDescription</key>
 	<string>用于读取近期日程安排，方便在看板中提醒重要行程与时间状态。</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>用于在日历卡片中只读显示你的提醒事项,不会修改。</string>
 	<key>NSHealthShareUsageDescription</key>
 	<string>用于读取步数、心率、睡眠与经期记录等日常状态，同步给 Mac 端以提供更贴心的陪伴回应。</string>
 	<key>NSHealthUpdateUsageDescription</key>

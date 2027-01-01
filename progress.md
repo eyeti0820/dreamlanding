@@ -597,3 +597,22 @@
 - **文件清单**:修改 `server/adapter.py`、`ios/DreamLanding/ContentView.swift`、`ios/DreamLanding/Services/ChatService.swift`、`ios/DreamLanding/Views/ChatView.swift`;新增 `docs/tasks/S14_TASK.md`、`S14_DONE.md`、`S14_AUDIT.md`;`progress.md`(本段)+`task_plan.md`(Current Phase)
 - **清理**:`/tmp/dl_dd_s14`+`/tmp/dl_s14_*.log`+`/tmp/cycle_func.txt`+`/tmp/dl_pycache`+`/tmp/dl_s14_backup` 全清;模拟器关闭;统一 commit(见 git log S14 条目)
 - **遗留/待办**:①8795 服务为无 reload 常驻 python,`adapter.py` 新口径**需下次服务重启才生效**(生效时机主人自定) ②真机发图全链路验收(选图→降采样/GIF 直传→托盘→仅图/图文同发→轮询渲染 image_in/助手回复→超 3 张 toast→移除 att_del→失败保留) ③deinit 孤儿撤回的 pop 时机未实测(数据不丢,服务端留 image_in 行) ④上传后立即 poll 失败的极低概率竞态(重进历史才显示)
+
+
+## 2027-01-01 S21:首页卡改造——排班入小卡 + 「日历」大卡接系统日历/提醒(只读)
+- 执行人:DSH(headless,impeccable skill);任务书 `docs/tasks/S21_TASK.md`;完成报告 `docs/tasks/S21_DONE.md`;独立审计 `docs/tasks/S21_AUDIT.md`:**PASS_WITH_RISKS**(9 项核查全过,0 BLOCKER;MINOR-1=gen_pbxproj.py 陈旧引用,已由派单方修复并 py_compile+grep 验证;R-1=系统提醒勾选后 App 内动态消失待主人模拟器实测)
+- 需求(主人拍板):①小待办卡位改排班卡(海盐壳子不变,去"医生"字样),手动待办卡+TodosView 撤下 ②原排班大卡位改「日历」卡(拿铁色不变),只读今日系统日历事件+提醒(今日到期/每日重复/无日期未完成三分组),详情页沿用原待办页配色;同步频率=首页慢档15s+回前台秒刷+EKEventStoreChanged
+- 产出(+842/−327):新增 `Services/CalendarReader.swift`(EventKit 只读+授权态+变更监听)、`Views/CalendarDayView.swift`(详情分组页);改 `HomeView.swift`(小卡/大卡/hero摘要/路由)、`Info.plist`(+NSRemindersFullAccessUsageDescription)、`project.pbxproj`(登记);删 `Views/TodosView.swift`;`pendingTodosCount` 模型字段保留(服务端兼容)
+- 验证:净版构建 0 error(warning 全既有基线);模拟器 iPhone 18 Pro 实弹:seed 事件/提醒(含已完成隐藏项)展示正确→seed 代码全撤+clean 重建重装→持久化数据仍正确;SignalCollector/SyncScheduler/server 零改动
+- **清理**:按主人指令清除全部过程产物 `_dsh_work/`(396M:构建 dd/日志/验收截图/audit_dd);审计报告内引用的截图路径随之失效(报告结论不受影响);TASK/DONE/AUDIT/AUDIT_TASK 四文档入 git
+- **验收**:R-1 已在 S21.1 轮实测通过;主人最终验收见下段 S21.1
+
+## 2027-01-01 S21.1:主人验收反馈返工——详情页奶油浅紫 + 首页整月月历大卡
+- 执行人:DSH(headless,impeccable skill);任务书 `docs/tasks/S21.1_TASK.md`;完成报告 `S21.1_DONE.md`;独立审计 `S21.1_AUDIT.md`:**PASS_WITH_RISKS**(8 项全过,0 BLOCKER/MAJOR;2 MINOR=陈旧注释,已由派单方修复;DONE 行号精度瑕疵保留原文不改以存审计痕迹)
+- 主人拍板(选项2):①详情页下部米黄组卡底→奶油浅紫(新 token `bentoCreamLilac`,light #E6E0F0 / dark #454054,双态仿 bento 系;统计粉卡/外层 sketchCard/纸底不动) ②首页「日历」大卡→苹果日历小组件式**整月月历**(拿铁壳保留):周首行按系统 firstWeekday 对齐、今日唯一实心高亮圆、busy 日(当月事件∪当月到期未完成提醒)3pt 圆点、点日期→该日详情(新路由 calendarDate)、点标题→今日详情、底部单行今日摘要
+- CalendarReader 扩月数据面:monthBusyDays/monthAnchor 与今日数据同一 refresh() 链路(15s 慢档+回前台+EK 变更 1.1s 去抖);任意日 events(on:)/remindersDue(on:);仍纯只读(EK 写调用全仓 0 命中)
+- CalendarDayView 支持任意日:今日=「日历」+三组提醒(S21 行为不变);其他日=「M月d日」+仅当日到期单组;空态/授权文案随日切换
+- 验证:净版构建 0 error/19 warning 与基线全同(须 `-disable-sandbox` flag,见审计 E-1);模拟器实弹 7 截图(月历网格/浅紫 light+dark/1月5日非今日/1月4日空态/勾选前后);**R-1 补测通过**:系统提醒勾掉"吃药"→App 今日到期组即时消失;未用临时 seed;server/SignalCollector/SyncScheduler/pbxproj 零改动,无新增文件
+- 风险披露(审计 R-1):今日白字配 terracotta 对比约 3.2:1、日期格触控高 36pt<HIG 44pt,系整卡 300–340pt 高度取舍,主人验收时可要求调整
+- **清理**:按主人指令清除 `_dsh_work/`(构建 dd/日志/7 张过程截图);审计引用的截图路径随之失效(结论不受影响)
+- **验收**:2027-01-01 主人模拟器二次验收**通过**,S21+S21.1 一并 commit;过程残留(_dsh_work 785M+/tmp 审计 dd)全清
