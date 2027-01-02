@@ -1337,6 +1337,10 @@ struct GroupChatView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Rectangle())
+                .simultaneousGesture(
+                    TapGesture().onEnded { inputFocused = false }
+                )
                 .animation(.spring(response: 0.32, dampingFraction: 0.84), value: vm.typingNames)
             }
         }

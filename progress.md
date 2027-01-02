@@ -616,3 +616,12 @@
 - 风险披露(审计 R-1):今日白字配 terracotta 对比约 3.2:1、日期格触控高 36pt<HIG 44pt,系整卡 300–340pt 高度取舍,主人验收时可要求调整
 - **清理**:按主人指令清除 `_dsh_work/`(构建 dd/日志/7 张过程截图);审计引用的截图路径随之失效(结论不受影响)
 - **验收**:2027-01-01 主人模拟器二次验收**通过**,S21+S21.1 一并 commit;过程残留(_dsh_work 785M+/tmp 审计 dd)全清
+
+## 2027-01-02 S23:聊天键盘点按收起(私聊+群聊,微信式交互)
+- 执行人:DSH(headless);任务书 `docs/tasks/S23_TASK.md`;完成报告 `docs/tasks/S23_DONE.md`;基线 `ef42251`(S22.2);未 git commit
+- 产出(2 文件 +16/−0):`Views/ChatView.swift`(+12:`:1292-1299` keyboard toolbar「完成」+ `:1486-1489` messageArea ZStack `.contentShape` + `.simultaneousGesture(TapGesture().onEnded { inputFocused = false })`);`Views/GroupChatView.swift`(+4:`:1339-1343` 同款手势);既有 `.scrollDismissesKeyboard(.interactively)`(私聊 :1432、群聊 :1267)、群聊既有「完成」工具条(:1096-1103)与 `GroupMentionTextView` resign 桥均保留
+- 验证:构建 `_dsh_work/s23_build.log` → **BUILD SUCCEEDED**,0 error,19 warning 行(既有 9 条诊断+Widget signed strip,改动文件 0 warning);`git diff --check` 通过;`server/`/pbxproj/发送逻辑零改动
+- 模拟器实弹(iPhone 18 Pro iOS 27.3,UDID 0403C1A2-…):私聊夏以昼输入 `S23 check`→点空白 `(350,300)` 键盘收起(输入框 y 804→759→804、候选条/「完成」出现→消失,草稿保留);点气泡/工具栏「完成」均可收起;群聊 `g23` 输入→点空白/气泡候选条消失、草稿保留;长按气泡「删除」菜单(私聊+群聊,点外部取消未删);图片 lightbox(私聊 qiyu seq1389 + 群聊 seq1718 开关);群语音 seq1744 播放态 → `正在播放，点按暂停`→自然结束;@芯片插入 `g23`→`g23@黎深 `;滚动/回底正常;未发新消息未删消息(末 seq 夏以昼 1296 / 群 1795 未变)
+- 环境记录:`ios_sim_boot` serve-sim 仍 code 127(PATH 无 node),改用 `xcrun simctl` + 缓存 AXe + `ios_sim_find_text/ui_tree`;无头运行时硬件键盘模拟下不渲染 QWERTY 面板,截图以输入栏位移+候选条+键盘工具栏为聚焦证据(详见 DONE)。
+- **清理**:执行期已清 `_dsh_work/dd`/临时截图/`tmp_ax.json`;验收后按主人指令再清 `s23_build.log`/`s23_run.log`/`s23_audit.log`/`s23_shots/`(15 张),`_dsh_work/` 已空(文档中证据路径随之失效,结论不受影响);`server/`、`ios/DreamLanding.xcodeproj/project.pbxproj` 未改
+- **审计+验收**:独立审计 **PASS_WITH_RISKS**(0 BLOCKER/MAJOR,3 MINOR 均披露,见 docs/tasks/S23_AUDIT.md);2027-01-02 主人 DeviceHub 模拟器验收**通过**(关 Simulate Hardware Keyboard 后软键盘完整弹出实测);已 commit+push github/main

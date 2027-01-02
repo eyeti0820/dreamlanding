@@ -9,6 +9,7 @@
 ## Current Phase
 **S1–S14 全部 done**(S1 导航骨架+朋友圈、S2 故事书架+阅读器、S3 chat 聊天、S3P1 故事书 UI 精修、S3P2 定位 WiFi-SSID 加固、S4 见面+聊天背景只读渲染、S4.5 四模块轻量本地缓存、S5 同步+通知集成、S6 总审计+真机验收清单、S7 卡片视觉精修、S8 删 SSID 定位+手动地点三档、S9 视觉调色方案A+阅读排版放宽、S10 主页纯白+其他页米白、S11 阴影加深、S12 纸边 rim+meBadge 锚定、S13 手动档修复+单位 chip+诊断钩子、S14 生理期统一口径+侧边栏去取件码+聊天发图);S14 已 commit,独立审计 PASS(7/7,0 FAIL);⚠ server/adapter.py 新生理期口径需 8795 下次重启才生效;真机发图全链路待主人验收(见 docs/tasks/S14_DONE.md §4)
 > 2027-01-01 续:S15–S20 群聊系列已 commit(见 progress_群聊.md 与 git log);**S21 首页卡改造**(排班入小卡+「日历」大卡接系统日历/提醒只读,撤手动待办)执行+独立审计完成(**PASS_WITH_RISKS**,见 docs/tasks/S21_TASK/DONE/AUDIT.md),待主人模拟器验收后 commit。**S21.1 返工**(主人选项2:详情页奶油浅紫+首页整月月历大卡)执行+独立审计完成(**PASS_WITH_RISKS**,0 BLOCKER/MAJOR,R-1 勾选消失已实测通过,见 docs/tasks/S21.1_TASK/DONE/AUDIT.md),待主人二次验收后 S21+S21.1 一并 commit。**2027-01-01 主人二次验收通过,S21+S21.1 已一并 commit。**
+> 2027-01-02 续:S22/S22.1+S22.2 已 commit(基线 `ef42251`);**S23 聊天键盘点按收起(私聊+群聊)** 执行完成(2 文件 +16/−0,构建 0 error/既有 warning 基线,模拟器实弹通过,见 docs/tasks/S23_DONE.md);独立审计 PASS_WITH_RISKS(docs/tasks/S23_AUDIT.md),**主人验收通过,已 commit+push**。
 
 ## 主人拍板定稿(2026-12-27)
 - A1 架构:**全原生 SwiftUI**
@@ -139,3 +140,9 @@
 - **验证体系**:每片 clean build(`/tmp/dl_dd_s*`)+ 只读 API/本地探针 + 独立子 agent 只读审计(初检→修复→复核);S6 汇总矩阵 8 项全部有探针/静态链路证据(Scheduler 19/19、AppRouter 36/36、Cache 17/17、Read 9/9、Meet 分页模拟),最终 clean build 0 error/0 新 warning;全程未实弹服务端写 POST(S1–S6 真实写入留主人真机验收)。
 - **诚实边界(详见 docs/CHECKLIST.md F1)**:本地通知无 APNs——仅 App 前台发现未读时投递,被杀/后台期间不主动发现/通知;聊天锁屏文案仅角色名+未读数(HomeFeed 既有通知仍含摘要);Meet 语音仅占位、用户不能发图/录音;媒体不落盘(断网仅 JSON 文字/CDN 图占位);ChatList/MeetHome digest 不缓存;`dreamlanding://meet` 仅到见面首页不直达房间;`settings`/`meet` 无内置通知 deep_link;Meet 不推进聊天已读;S6 红线字面 `ef22a55..HEAD -- server/` 因 S1 前 `3bfda48` 非空(待主人/梅菲斯特裁决基线)。
 - **收尾状态**:HEAD `782e614` 未 commit;S6 工作区改动=`docs/CHECKLIST.md`(新)、`docs/tasks/S6_TASK.md`(新/归档)、`progress.md`、`task_plan.md`、`findings.md`、`ios/DreamLanding/Views/MeetView.swift`(缝修复 6 行);`server/` 零改动;`*.bak_*`/`s6_dsh.log`/`dreamlanding_sop（作者）.md` 未动;真机验收入口=`docs/CHECKLIST.md`(⌘R 起按 A→F 顺序执行)。
+
+### S23: 聊天键盘点按收起(私聊+群聊,微信式交互) 【done】
+- 任务书 `docs/tasks/S23_TASK.md`;完成报告 `docs/tasks/S23_DONE.md`;基线 `ef42251`(S22.2);仅改 `ios/DreamLanding/Views/ChatView.swift`(+12)·`GroupChatView.swift`(+4),无新增源码文件,未改 server/pbxproj/发送逻辑,未 git commit
+- 实现:私聊 `ChatView.swift:1292-1299` keyboard toolbar「完成」(`ChatPalette.accentGreen`);私聊 `:1486-1489` 与群聊 `GroupChatView.swift:1339-1343` messageArea 外层 ZStack `.contentShape(Rectangle())` + `.simultaneousGesture(TapGesture().onEnded { inputFocused = false })`;群聊输入经 `GroupMentionTextView.updateUIView` 既有 resign 桥收起;保留两边 `.scrollDismissesKeyboard(.interactively)` 与群聊既有工具条
+- 验证:`_dsh_work/s23_build.log` BUILD SUCCEEDED(0 error / 19 warning 行=既有 9 条诊断+Widget 提示,改动文件 0 warning);iPhone 18 Pro iOS 27.3 实弹:私聊/群聊输入→点空白或气泡收键盘且草稿保留(未发送)、点「完成」收起、长按删除菜单、图片 lightbox、群语音播放、@芯片插入、滚动/回底全 PASS;未发/未删任何消息;截图 `_dsh_work/s23_shots/`(15 张);`_dsh_work/dd` 与临时物已清
+- **Status:** done (2027-01-02;DSH 执行+独立审计 PASS_WITH_RISKS;主人模拟器验收通过;已 commit+push github/main;过程截图/日志已按指令清理)

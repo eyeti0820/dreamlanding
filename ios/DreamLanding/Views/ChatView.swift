@@ -1289,6 +1289,14 @@ struct ChatRoomView: View {
             }
         }
         .animation(.easeInOut(duration: 0.2), value: vm.toast)
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("完成") { inputFocused = false }
+                    .font(.subheadline.weight(.semibold))
+                    .tint(ChatPalette.accentGreen)
+            }
+        }
     }
 
     // MARK: 顶栏
@@ -1475,6 +1483,10 @@ struct ChatRoomView: View {
                         .accessibilityLabel("同步中")
                     }
                 }
+                .contentShape(Rectangle())
+                .simultaneousGesture(
+                    TapGesture().onEnded { inputFocused = false }
+                )
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
