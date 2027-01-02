@@ -2437,6 +2437,10 @@ struct MeetRoomView: View {
                         .accessibilityLabel("同步中")
                     }
                 }
+                .contentShape(Rectangle())
+                .simultaneousGesture(
+                    TapGesture().onEnded { inputFocused = false }
+                )
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
