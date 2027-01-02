@@ -1289,14 +1289,6 @@ struct ChatRoomView: View {
             }
         }
         .animation(.easeInOut(duration: 0.2), value: vm.toast)
-        .toolbar {
-            ToolbarItemGroup(placement: .keyboard) {
-                Spacer()
-                Button("完成") { inputFocused = false }
-                    .font(.subheadline.weight(.semibold))
-                    .tint(ChatPalette.accentGreen)
-            }
-        }
     }
 
     // MARK: 顶栏

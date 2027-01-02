@@ -146,3 +146,8 @@
 - 实现:私聊 `ChatView.swift:1292-1299` keyboard toolbar「完成」(`ChatPalette.accentGreen`);私聊 `:1486-1489` 与群聊 `GroupChatView.swift:1339-1343` messageArea 外层 ZStack `.contentShape(Rectangle())` + `.simultaneousGesture(TapGesture().onEnded { inputFocused = false })`;群聊输入经 `GroupMentionTextView.updateUIView` 既有 resign 桥收起;保留两边 `.scrollDismissesKeyboard(.interactively)` 与群聊既有工具条
 - 验证:`_dsh_work/s23_build.log` BUILD SUCCEEDED(0 error / 19 warning 行=既有 9 条诊断+Widget 提示,改动文件 0 warning);iPhone 18 Pro iOS 27.3 实弹:私聊/群聊输入→点空白或气泡收键盘且草稿保留(未发送)、点「完成」收起、长按删除菜单、图片 lightbox、群语音播放、@芯片插入、滚动/回底全 PASS;未发/未删任何消息;截图 `_dsh_work/s23_shots/`(15 张);`_dsh_work/dd` 与临时物已清
 - **Status:** done (2027-01-02;DSH 执行+独立审计 PASS_WITH_RISKS;主人模拟器验收通过;已 commit+push github/main;过程截图/日志已按指令清理)
+### S25: 移除键盘「完成」工具条 + 见面模式长按删本地 【done】
+- W1: ChatView/GroupChatView 各-8 行键盘工具条,收键盘=S23/S24 手势,零逻辑改动
+- W2: MeetView +85/-8:VM `deleteMessage`(确认弹窗+toast+触感)+`ChatDeleteStore.meetDeletedSeqs`,init/云端合并/poll/loadEarlier 四处过滤,水位取原始 seq;server/pbxproj/Services 零改动
+- 验证: 构建 0error/19warn 基线一致;实弹 W1/W2 全过含杀 App 重启持久性;审计 8/8 ✅
+- **Status:** done (2027-01-03;DSH 执行+独立审计 PASS_WITH_RISKS:2 MINOR 非阻断,详见 docs/tasks/S25_AUDIT.md;已 commit+push github/main;过程截图/日志已清理)

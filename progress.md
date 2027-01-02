@@ -625,3 +625,11 @@
 - 环境记录:`ios_sim_boot` serve-sim 仍 code 127(PATH 无 node),改用 `xcrun simctl` + 缓存 AXe + `ios_sim_find_text/ui_tree`;无头运行时硬件键盘模拟下不渲染 QWERTY 面板,截图以输入栏位移+候选条+键盘工具栏为聚焦证据(详见 DONE)。
 - **清理**:执行期已清 `_dsh_work/dd`/临时截图/`tmp_ax.json`;验收后按主人指令再清 `s23_build.log`/`s23_run.log`/`s23_audit.log`/`s23_shots/`(15 张),`_dsh_work/` 已空(文档中证据路径随之失效,结论不受影响);`server/`、`ios/DreamLanding.xcodeproj/project.pbxproj` 未改
 - **审计+验收**:独立审计 **PASS_WITH_RISKS**(0 BLOCKER/MAJOR,3 MINOR 均披露,见 docs/tasks/S23_AUDIT.md);2027-01-02 主人 DeviceHub 模拟器验收**通过**(关 Simulate Hardware Keyboard 后软键盘完整弹出实测);已 commit+push github/main
+
+## 2027-01-03 S25: 键盘「完成」工具条移除 + 见面模式长按删本地
+- **需求**:W1 私聊/群聊移除键盘上方「完成」工具条(S23 引入,已弃用);W2 见面模式长按消息→本地删除(与私聊同语义:重启不复现,服务端与对方视角不变)
+- **实现**:W1=纯删除,ChatView/GroupChatView 各-8 行(.keyboard placement 工具条),收键盘仍走 S23/S24 点空白手势+inputFocused;W2=MeetView +85/-8:VM `deleteMessage`+确认弹窗+toast+触感,`ChatDeleteStore.meetDeletedSeqs`,init/云端合并/poll/loadEarlier 四处过滤,水位取原始 seq 不回退
+- **验证**:构建 0 error/19 warning(基线一致,改动文件 0 warning);iPhone 18 Pro 实弹:私聊键盘弹起且无「完成」条;见面房长按→删除→气泡消失+toast→杀 App 重进不复现;截图 7 张(已清理)
+- **审计**:独立会话 8/8 ✅,VERDICT: **PASS_WITH_RISKS**(2 MINOR:loadEarlier 隐藏集快照早于 await,极端时序旧缓存行可能短暂回插,不落库不触服务器;W1 动态证据仅私聊 1 张截图,DONE 已披露)
+- **执行备注**:前序执行会话 W1 动态验证后遭 TRANSPORT 断线(软键盘受阻期间由本鸦经 DeviceHub 菜单关掉 Simulate Hardware Keyboard 解锁),源码改动完好,接力会话续跑 W2 实弹+清理+DONE,未重做未返工
+- **Status:** done (2027-01-03;DSH 执行+接力+独立审计 PASS_WITH_RISKS;过程截图/日志已清理;已 commit+push github/main)
